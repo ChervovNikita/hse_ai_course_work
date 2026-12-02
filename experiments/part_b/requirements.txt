@@ -1,0 +1,12 @@
+pandas>=2.0
+numpy
+scikit-learn
+scipy
+threadpoolctl
+matplotlib>=3.7
+ipykernel
+joblib
+catboost==1.2.10
+nbformat
+nbclient
+emoji>=2.14,<3
