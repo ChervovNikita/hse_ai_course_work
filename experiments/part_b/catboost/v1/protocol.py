@@ -284,6 +284,86 @@ def confusion_percentages(y_true, y_pred):
                         columns=[f"процент {rating}" for rating in RATINGS])
 
 
+def train_balanced_fit_artifact(data, scope, k, out):
+    """Train and save the fit-only model and the inputs needed to reuse it."""
+    training = frame_for(data, scope, "fit")
+    ranking = rank_tfidf_features(training)
+    x_train = transform_top_features(training.full_text, ranking, k)
+    model = fit_catboost(x_train, training.rating.to_numpy(dtype=int), auto_class_weights="Balanced")
+    out.mkdir(parents=True, exist_ok=True)
+    stem = f"{scope}_balanced_fit"
+    model.save_model(str(out / f"{stem}.cbm"))
+    joblib.dump({
+        "vectorizer": ranking["vectorizer"],
+        "column_order": ranking["column_order"][:k].copy(),
+        "features": ranking["features"][:k].copy(),
+        "scope": scope,
+        "training_split": "fit",
+        "auto_class_weights": "Balanced",
+        "n_features": k,
+    }, out / f"{stem}_tfidf.joblib", compress=3)
+
+
+def load_balanced_fit_artifact(out, scope):
+    """Load a trusted local model and its matching TF-IDF preprocessing."""
+    stem = f"{scope}_balanced_fit"
+    model = CatBoostClassifier()
+    model.load_model(str(out / f"{stem}.cbm"))
+    preprocessing = joblib.load(out / f"{stem}_tfidf.joblib")
+    return model, preprocessing
+
+
+def _five_star_alternative(logits):
+    other = logits[:, :4].argmax(axis=1)
+    gap = logits[np.arange(len(logits)), other] - logits[:, 4]
+    return other + 1, gap
+
+
+def predict_with_five_star_shift(logits, shift):
+    """Choose the top class after increasing the 5-star logit; ties go to the lower class."""
+    other, gap = _five_star_alternative(logits)
+    return np.where(shift > gap, 5, other)
+
+
+def five_star_shift_candidates(y, logits):
+    """Score zero and each distinct positive-shift decision on the full validation set."""
+    other, gap = _five_star_alternative(logits)
+    plain = np.where(gap < 0, 5, other)
+    size = len(LABELS)
+    initial = confusion_matrix(y, plain, labels=LABELS).ravel()
+    indices = np.flatnonzero(gap >= 0)
+    indices = indices[np.argsort(gap[indices], kind="stable")]
+    thresholds = gap[indices]
+    if len(indices):
+        # A switch moves one observation from its best non-5 prediction to 5.
+        true_rows = (y[indices] - 1) * size
+        deltas = np.zeros((len(indices), size**2), dtype=np.int32)
+        order = np.arange(len(indices))
+        deltas[order, true_rows + other[indices] - 1] = -1
+        deltas[order, true_rows + size - 1] = 1
+        ends = np.flatnonzero(np.r_[thresholds[1:] != thresholds[:-1], True])
+        matrices = np.vstack([initial, initial + deltas.cumsum(axis=0)[ends]])
+        shifts = np.r_[0.0, np.nextafter(thresholds[ends], np.inf)]
+    else:
+        matrices = initial[None, :]
+        shifts = np.array([0.0])
+    matrices = matrices.reshape(-1, size, size)
+    denom = matrices.sum(axis=1) + matrices.sum(axis=2)
+    diag = matrices.diagonal(axis1=1, axis2=2)
+    f1 = np.divide(2 * diag, denom, out=np.zeros(diag.shape, dtype=float), where=denom != 0)
+    distance = np.abs(LABELS[:, None] - LABELS[None, :])
+    mae = (matrices * distance).sum(axis=(1, 2)) / len(y)
+    return pd.DataFrame({"shift": shifts, "macro_f1": f1.mean(axis=1), "mae": mae})
+
+
+def choose_five_star_shift(y, logits, *, max_f1_drop):
+    candidates = five_star_shift_candidates(y, logits)
+    plain = candidates.iloc[0]
+    eligible = candidates[candidates.macro_f1 >= plain.macro_f1 - max_f1_drop]
+    chosen = eligible.sort_values(["mae", "macro_f1", "shift"], ascending=[True, False, True]).iloc[0]
+    return plain, chosen
+
+
 def saved_none_results(notebook_path):
     """Reuse the completed None run when executing only the Balanced section."""
     import nbformat
