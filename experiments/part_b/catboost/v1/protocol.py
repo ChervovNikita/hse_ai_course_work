@@ -5,6 +5,7 @@ import json
 import os
 import runpy
 from contextlib import chdir
+from itertools import chain
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -15,6 +16,8 @@ import numpy as np
 import pandas as pd
 import sklearn
 from catboost import CatBoostClassifier
+from scipy.sparse import hstack
+from scipy.stats import chi2 as chi2_distribution
 from sklearn.feature_selection import chi2
 from sklearn.metrics import confusion_matrix, f1_score
 from sklearn.model_selection import GroupKFold
@@ -69,6 +72,88 @@ def rank_tfidf_features(training):
             "features": tfidf.get_feature_names_out()[order], "chi2": scores[order]}
 
 
+def find_rare_class_features(fit, ranking, k, alpha=0.05):
+    """Rank Bonferroni-significant 2★/3★/4★ features not in the fit top-k."""
+    ratings = (2, 3, 4)
+    tfidf = ranking["vectorizer"]
+    presence = tfidf.transform(fit.full_text).tocsr()
+    presence.eliminate_zeros()
+    n_reviews, n_features = presence.shape
+    labels = fit.rating.to_numpy()
+    total_present = np.bincount(presence.indices, minlength=n_features)
+    column_names = tfidf.get_feature_names_out()
+    already_selected = np.zeros(n_features, dtype=bool)
+    already_selected[ranking["column_order"][:k]] = True
+    n_tests = len(ratings) * n_features
+    candidates = {}
+
+    for rating in ratings:
+        in_class = labels == rating
+        n_class = in_class.sum()
+        n_rest = n_reviews - n_class
+        class_present = np.bincount(presence[in_class].indices, minlength=n_features)
+        rest_present = total_present - class_present
+        observed = np.stack((class_present, n_class - class_present,
+                             rest_present, n_rest - rest_present))
+        totals = np.stack((total_present, n_reviews - total_present))
+        expected = (np.array([n_class, n_rest])[:, None, None] / n_reviews * totals).reshape(4, -1)
+        valid = np.flatnonzero((expected >= 5).all(axis=0))
+        chi2 = (((observed[:, valid] - expected[:, valid]) ** 2) / expected[:, valid]).sum(axis=0)
+        p_adjusted = np.minimum(1, chi2_distribution.sf(chi2, df=1) * n_tests)
+        keep = (p_adjusted <= alpha) & ~already_selected[valid]
+        columns = valid[keep]
+        candidates[rating] = pd.DataFrame({
+            "Признак": column_names[columns],
+            "χ²": chi2[keep],
+            "p-value (Бонферрони)": p_adjusted[keep],
+            f"Доля у {rating}★, %": 100 * class_present[columns] / n_class,
+            "Доля у остальных, %": 100 * rest_present[columns] / n_rest,
+        }).sort_values(["χ²", "Признак"], ascending=[False, True], ignore_index=True)
+    return candidates
+
+
+def select_rare_class_feature_names(fit, k, *, ranking=None):
+    """Reproduce the full ordered union from the same fit rows and top-k, without using test."""
+    if ranking is None:
+        ranking = rank_tfidf_features(fit)
+    if not 1 <= k <= len(ranking["column_order"]):
+        raise ValueError(f"Недоступное число признаков: {k}")
+    candidates = find_rare_class_features(fit, ranking, k)
+    return tuple(dict.fromkeys(chain.from_iterable(table["Признак"] for table in candidates.values())))
+
+
+def prepare_rare_class_features(training, k, words):
+    """Rebuild the usual train top-k and append the frozen fit candidates."""
+    ranking = rank_tfidf_features(training)
+    vocabulary = ranking["vectorizer"].vocabulary_
+    base = tuple(ranking["features"][:k])
+    already_present = set(base)
+    extras = tuple(word for word in dict.fromkeys(words) if word not in already_present)
+    extra_columns = [vocabulary[word] for word in extras if word in vocabulary]
+    outside = tuple(word for word in extras if word not in vocabulary)
+    additional = None
+    if outside:
+        config, _ = base_spec("wb", "baseline")
+        # Preserve the baseline columns; terms beyond its vocabulary cap form a separate block.
+        additional = vectorizer(**config[0], vocabulary={word: i for i, word in enumerate(outside)},
+                                norm=None).fit(training.full_text)
+    return {
+        "vectorizer": ranking["vectorizer"],
+        "column_order": np.r_[ranking["column_order"][:k], np.asarray(extra_columns, dtype=int)],
+        "additional": additional,
+        "outside": outside,
+        "features": base + tuple(word for word in extras if word in vocabulary) + outside,
+        "n_extra": len(extras),
+    }
+
+
+def transform_rare_class_features(texts, preprocessing):
+    selected = preprocessing["vectorizer"].transform(texts)[:, preprocessing["column_order"]].tocsr()
+    if preprocessing["additional"] is not None:
+        return hstack((selected, preprocessing["additional"].transform(texts)), format="csr")
+    return selected
+
+
 def transform_top_features(texts, ranking, k):
     if not 1 <= k <= len(ranking["column_order"]):
         raise ValueError("k должно быть от 1 до числа доступных признаков.")
@@ -84,8 +169,8 @@ def prepare_validation_features(data, scope, ranking):
             transform_top_features(val.full_text, ranking, k), val.rating.to_numpy(dtype=int))
 
 
-def fit_catboost(x_train, y_train, *, auto_class_weights=CLASS_WEIGHTS):
-    model = CatBoostClassifier(auto_class_weights=auto_class_weights)
+def fit_catboost(x_train, y_train, *, auto_class_weights=CLASS_WEIGHTS, thread_count=None):
+    model = CatBoostClassifier(auto_class_weights=auto_class_weights, thread_count=thread_count)
     # Keep CatBoost's default file writing out of the notebook directory.
     with TemporaryDirectory() as temp, chdir(temp):
         model.fit(x_train, y_train, verbose=False)
