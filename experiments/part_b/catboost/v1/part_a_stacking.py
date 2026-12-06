@@ -18,8 +18,8 @@ CONTROL = "CatBoost без скоров Part A"
 STACKED = "CatBoost + 5 скоров Part A"
 
 
-def run_platform(fit, validation, test, platform):
-    """Train on fit, tune only class shifts on validation, evaluate only on test."""
+def prepare_stacking_inputs(fit, validation, test, platform):
+    """Prepare common fit-only text features and grouped OOF scores."""
     partitions = (fit, validation, test)
     if any(part.product_id.isna().any() for part in partitions):
         raise ValueError(f"{platform}: missing product_id")
@@ -27,7 +27,6 @@ def run_platform(fit, validation, test, platform):
     if fit_groups & val_groups or fit_groups & test_groups or val_groups & test_groups:
         raise ValueError(f"{platform}: products overlap across fit, validation and test")
     y_fit = fit.rating.to_numpy(dtype=int)
-    y_val = validation.rating.to_numpy(dtype=int)
 
     # Evaluation inputs contain text only, and the linear first level is fitted exclusively on fit.
     evaluation = pd.concat((validation[["full_text"]], test[["full_text"]]), ignore_index=True)
@@ -52,8 +51,15 @@ def run_platform(fit, validation, test, platform):
     fit_lda, eval_lda = topic_features(
         fit_counts, eval_counts, balanced_rows(y_fit), TOPICS[platform],
     )
-    del fit_counts, eval_counts
+    return y_fit, evaluation, oof_scores, eval_scores, shared_fit, shared_eval, fit_lda, eval_lda
 
+
+def run_platform(fit, validation, test, platform):
+    """Train on fit, tune only class shifts on validation, evaluate only on test."""
+    y_fit, _, oof_scores, eval_scores, shared_fit, shared_eval, fit_lda, eval_lda = (
+        prepare_stacking_inputs(fit, validation, test, platform)
+    )
+    y_val = validation.rating.to_numpy(dtype=int)
     logits = {LINEAR: eval_scores}
     for model_name, with_scores in ((CONTROL, False), (STACKED, True)):
         print(f"{platform}: {model_name}; SqrtBalanced, {SHIFT_TREES} деревьев, depth=6", flush=True)
