@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>ML часть B: CatBoost и стекинг</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+@page { size: 1920px 1080px; margin: 0 }
+* { box-sizing: border-box }
+html, body { margin: 0; padding: 0 }
+section { width: 1920px; height: 1080px; position: relative; overflow: hidden; break-after: page; background: #F7F5F0; color: #1E2433; font-family: 'IBM Plex Sans', 'DejaVu Sans', Arial, sans-serif; padding: 80px 128px 112px; display: flex; flex-direction: column; gap: 25px; print-color-adjust: exact; -webkit-print-color-adjust: exact }
+section:last-child { break-after: auto }
+.dark { background: #1E2433; color: #F7F5F0 }
+h1, h2, h3, p { margin: 0 }
+h1, h2, h3 { font-family: 'Rubik', 'DejaVu Sans', Arial, sans-serif; font-weight: 600 }
+h1 { font-size: 104px; line-height: 1.08 }
+h2 { font-size: 59px; line-height: 1.14 }
+h3 { font-size: 29px; line-height: 1.2; margin-bottom: 10px; color: #7B3FA8 }
+.step { font-size: 24px; color: #7B3FA8; letter-spacing: 3px; text-transform: uppercase; font-weight: 600 }
+.sub { font-size: 28px; color: #4A5263; line-height: 1.35 }
+.cards, .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px }
+.grid { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+.card { background: #FFFDF9; border: 1px solid #E2DDD3; border-radius: 16px; padding: 23px 28px; font-size: 26px; line-height: 1.34 }
+.card.tint { background: #ECE6F2; border-color: #ECE6F2 }
+.card p + p { margin-top: 12px }
+.grid .card { font-size: 24px }
+table { border-collapse: collapse; width: 100%; font-size: 28px; line-height: 1.24; font-variant-numeric: tabular-nums }
+th, td { padding: 10px 16px; border-bottom: 1px solid #D9D4CA; text-align: right }
+th { font-weight: 600; background: #ECE6F2 }
+th:first-child, td:first-child { text-align: left }
+th.wb { color: #7B3FA8 }
+th.am { color: #A25110; background: #F6E7D8 }
+.dense th, .dense td { padding: 8px 16px }
+.dense { font-size: 25px }
+.pick { background: #ECE6F2; font-weight: 600 }
+.top { font-weight: 600; text-decoration: underline; text-underline-offset: 5px }
+.foot { position: absolute; left: 128px; right: 128px; bottom: 45px; font-size: 21px; line-height: 1.3; color: #4A5263; border-top: 1px solid #D9D4CA; padding-top: 12px }
+.foot a { color: #7B3FA8; text-decoration: none }
+.num { float: right; color: #7B3FA8; font-weight: 600 }
+.result { font-size: 26px; line-height: 1.32; color: #7B3FA8; font-weight: 600 }
+.cover { padding: 128px; justify-content: space-between }
+.cover .step { color: #C9A2E8; font-size: 28px }
+.cover .sub { color: #C4CAD6; font-size: 37px; max-width: 1340px; margin-top: 36px }
+.credit { display: flex; gap: 64px; font-size: 30px }
+.credit .label { font-size: 24px; color: #AEB6C5; margin-bottom: 8px }
+.bar { display: inline-block; vertical-align: middle; width: 116px; height: 9px; margin-right: 14px; background: #E8E2D9; border-radius: 6px; text-align: left }
+.bar span { display: block; width: var(--value); height: 100%; background: #7B3FA8; border-radius: 6px }
+.bar.am span { background: #E07B22 }
+@media screen { body { background: #D9D4CA } section { margin: 0 auto 18px } }
+</style></head><body>
+
+<section class="cover dark" id="cover">
+  <p class="step">Годовой проект · Чекпойнт 3 · ML, часть B</p>
+  <div>
+    <h1>CatBoost и стекинг<br>для оценки отзывов</h1>
+    <p class="sub">Линейные модели хорошо узнают пятёрки, но путают оценки 2–4★. Проверяем, сможет ли CatBoost лучше различать эти оценки и реже промахиваться на несколько звёзд.</p>
+  </div>
+  <div class="credit">
+    <div><p class="label">Команда</p><p>Никита Червов · Светлана Жумлякова</p></div>
+    <div><p class="label">Эксперименты</p><p>experiments/part_b/catboost/v1</p></div>
+  </div>
+</section>
+
+<section id="protocol">
+  <p class="step">Данные · протокол</p>
+  <h2>Проверяем качество на новых товарах</h2>
+  <p class="sub">Хотим предсказывать 1–5★ по тексту отзыва даже для товара, которого модель не видела. Поэтому делим данные по товарам, а не случайным отзывам.</p>
+  <table>
+    <tr><th>Выборка</th><th class="wb">WB</th><th class="am">Amazon</th></tr>
+    <tr><td>Fit — обучение при подборе</td><td>191 457</td><td>192 532</td></tr>
+    <tr><td>Validation — выбор настроек и сдвигов скоров</td><td>50 138</td><td>46 766</td></tr>
+    <tr><td>Test — замер качества</td><td>58 127</td><td>60 736</td></tr>
+    <tr><td>Доля 5★ на тесте</td><td>75,6%</td><td>64,3%</td></tr>
+  </table>
+  <div class="cards">
+    <div class="card tint"><h3>Как измеряем улучшение</h3><p><b>Macro-F1 ↑</b> — среднее F1 по пяти оценкам: двойки весят столько же, сколько пятёрки. <b>MAE ↓</b> — на сколько звёзд в среднем ошибаемся.</p></div>
+    <div class="card"><h3>На каких данных учим</h3><p>Учимся на fit, настройки выбираем на validation, качество проверяем на test. В части опытов переобучаем модель на всём train (fit + validation).</p></div>
+  </div>
+  <p class="foot"><a href="../experiments/part_b/README.md">Part B: сводка</a> · <a href="../ml/prepare_splits.py">Код разбиения</a> · Один и тот же тест использовался в нескольких сериях.<span class="num">02</span></p>
+</section>
+
+<section id="exp-0">
+  <p class="step">Эксперимент 0 · TF-IDF, веса и сдвиги</p>
+  <h2>Как научить CatBoost чаще узнавать редкие оценки?</h2>
+  <div class="cards">
+    <div class="card"><h3>Проблема</h3><p>Пятёрок гораздо больше, чем других оценок. Без поправок модель редко предсказывает 2★. Хотим поднять F1 редких классов и не увеличить ошибку в звёздах.</p></div>
+    <div class="card"><h3>Что сделали</h3><p>Оставили 100, 1 000 или 5 000 слов и биграмм по χ². Сравнили веса классов, добавили признаки для 2–4★ и проверили поправки к баллам перед выбором звезды.</p></div>
+  </div>
+  <table class="dense">
+    <tr><th>Тест · macro-F1 / MAE</th><th>Обучение</th><th class="wb">WB</th><th class="am">Amazon</th><th>Both</th></tr>
+    <tr><td>Без весов</td><td>train</td><td>0,39277 / 0,36837</td><td>0,46916 / 0,40131</td><td>0,41974 / 0,41385</td></tr>
+    <tr><td>Balanced</td><td>train</td><td>0,43644 / 0,45492</td><td>0,51911 / 0,43903</td><td>0,48539 / 0,45562</td></tr>
+    <tr><td>Balanced + сдвиг только 5★</td><td>fit</td><td>0,43319 / 0,36303</td><td>0,51715 / 0,39431</td><td>0,48673 / 0,39550</td></tr>
+    <tr><td>Balanced + признаки для 2–4★</td><td>train</td><td>0,44033 / 0,44781</td><td>0,51802 / 0,44104</td><td>0,48293 / 0,45663</td></tr>
+    <tr><td>SqrtBalanced</td><td>train</td><td>0,43890 / 0,36074</td><td>0,51853 / 0,37571</td><td>0,48226 / 0,38022</td></tr>
+    <tr><td>SqrtBalanced + совместные сдвиги</td><td>fit</td><td class="pick">0,45053 / 0,35483</td><td class="pick">0,52735 / 0,37814</td><td class="pick">0,49024 / 0,38200</td></tr>
+  </table>
+  <p class="result">Balanced поднимает macro-F1, но увеличивает MAE. Мягкие веса и поправки к баллам дают лучший баланс; после поправок F1 для 2★ вырос на обеих площадках.</p>
+  <p class="foot"><a href="../experiments/part_b/catboost/v1/experiments_0.ipynb">v1 / experiments_0.ipynb</a> · Both — одна модель на объединённых данных.<span class="num">03</span></p>
+</section>
+
+<section id="exp-1">
+  <p class="step">Эксперимент 1 · SVD</p>
+  <h2>Можно ли вернуть сигнал из отброшенных слов?</h2>
+  <div class="cards">
+    <div class="card"><h3>Проблема</h3><p>Отбор по χ² сохраняет сильные слова и биграммы по отдельности. Он может отбросить слова, которые полезны в сочетании с другими.</p></div>
+    <div class="card"><h3>Что сделали</h3><p>Добавили к отобранным словам 256, 512 или 1 024 признака SVD: они сжимают весь TF-IDF, а не только отобранные слова. Размер выбрали на validation.</p></div>
+  </div>
+  <table>
+    <tr><th>Тестовая выборка</th><th>Компонент SVD</th><th>CatBoost · macro-F1 / MAE</th><th>Линейный бейзлайн · macro-F1 / MAE</th></tr>
+    <tr><td>WB</td><td>1 024</td><td>0,44306 / 0,34635</td><td>0,45627 / 0,36840</td></tr>
+    <tr><td>Amazon</td><td>256</td><td>0,52183 / 0,37979</td><td>0,52145 / 0,38098</td></tr>
+    <tr><td>Both</td><td>1 024</td><td>0,48383 / 0,37864</td><td>0,49755 / 0,37483</td></tr>
+  </table>
+  <p class="result">На WB промахи стали меньше, но классы различаются хуже. На Amazon разница почти нулевая; на Both обе метрики хуже, чем у бейзлайна.</p>
+  <p class="foot"><a href="../experiments/part_b/catboost/v1/experiments_1.ipynb">v1 / experiments_1.ipynb</a> · CatBoost: Balanced, обучение на train, сдвиг 5★. Сравнение с линейным бейзлайном не изолирует вклад SVD.<span class="num">04</span></p>
+</section>
+
+<section id="exp-2">
+  <p class="step">Эксперимент 2 · разбор ошибок</p>
+  <h2>Почему CatBoost путает соседние оценки?</h2>
+  <div class="cards">
+    <div class="card"><h3>Проблема</h3><p>Один отзыв может звучать почти как пятёрка, хотя покупатель снял звезду за упаковку. По одной общей метрике таких случаев не видно.</p></div>
+    <div class="card"><h3>Что сделали</h3><p>Для каждой звезды прочитали примеры трёх типов: верный прогноз, завышенная и заниженная оценка. Сначала смотрели промахи на одну звезду.</p></div>
+  </div>
+  <table class="dense">
+    <tr><th>Истинная оценка</th><th class="wb">WB: верно / завышено / занижено</th><th class="am">Amazon: верно / завышено / занижено</th></tr>
+    <tr><td>1★</td><td>2 080 / 1 641 / —</td><td>3 524 / 1 626 / —</td></tr>
+    <tr class="pick"><td>2★</td><td>331 / 642 / 482</td><td>824 / 774 / 711</td></tr>
+    <tr><td>3★</td><td>930 / 986 / 1 099</td><td>1 366 / 873 / 961</td></tr>
+    <tr><td>4★</td><td>2 003 / 727 / 1 485</td><td>2 330 / 1 381 / 1 244</td></tr>
+    <tr><td>5★</td><td>30 680 / — / 7 052</td><td>24 068 / — / 7 084</td></tr>
+  </table>
+  <p class="result">Validation · macro-F1 / MAE: WB — 0,43635 / 0,45257; Amazon — 0,50875 / 0,44556. Двойки модель и занижает, и завышает.</p>
+  <p class="foot"><a href="../experiments/part_b/catboost/v1/experiments_2.ipynb">v1 / experiments_2.ipynb</a> · CatBoost Balanced, без сдвигов. Числа на validation; отдельного тестового замера нет.<span class="num">05</span></p>
+</section>
+
+<section id="exp-3">
+  <p class="step">Эксперимент 3 · тематические признаки</p>
+  <h2>Поможет ли модели тема отзыва?</h2>
+  <div class="cards">
+    <div class="card"><h3>Проблема</h3><p>Покупатели описывают одну жалобу разными словами: «маломерит» и «тесно» могут означать одно и то же. Модель не всегда связывает такие формулировки.</p></div>
+    <div class="card"><h3>Что сделали</h3><p>Добавили темы LDA — группы слов, которые часто встречаются вместе. Для обучения тем взяли поровну отзывов каждой звезды; на validation выбрали 32 темы для WB и 16 для Amazon.</p></div>
+  </div>
+  <table class="dense">
+    <tr><th>Тест · macro-F1 / MAE</th><th>Обучение</th><th class="wb">WB</th><th class="am">Amazon</th></tr>
+    <tr><td>Balanced, 500 деревьев · без LDA</td><td>train</td><td>0,42950 / 0,47618</td><td>0,50303 / 0,47741</td></tr>
+    <tr><td>Balanced, 500 деревьев · с LDA</td><td>train</td><td>0,42691 / 0,47756</td><td>0,50291 / 0,48036</td></tr>
+    <tr><td>SqrtBalanced, 1 000 деревьев · с LDA, без сдвигов</td><td>fit</td><td>0,43912 / 0,34929</td><td>0,51304 / 0,38672</td></tr>
+    <tr><td>Та же модель · совместные сдвиги</td><td>fit</td><td class="pick">0,45195 / 0,33945</td><td class="pick">0,52583 / 0,38211</td></tr>
+  </table>
+  <p class="result">При одинаковых настройках LDA не улучшила ни macro-F1, ни MAE. В отдельном прогоне помогли поправки к баллам, а не добавление тем.</p>
+  <p class="foot"><a href="../experiments/part_b/catboost/v1/experiments_3.ipynb">v1 / experiments_3.ipynb</a> · Интервалы: парный бутстрап по тестовым товарам.<span class="num">06</span></p>
+</section>
+
+<section id="statistics">
+  <p class="step">Отдельная диагностика · статистики текста</p>
+  <h2>Подскажут ли оценку длина и тон отзыва?</h2>
+  <div class="cards">
+    <div class="card"><h3>Проблема</h3><p>В TF-IDF нет отдельных признаков «как часто автор отрицает» или «насколько длинный отзыв». Проверяем, связан ли такой сигнал с оценкой.</p></div>
+    <div class="card"><h3>Что сделали</h3><p>Посчитали 137 характеристик текста: длину, отрицания, знаки препинания, эмодзи и другие. Проверили, сохраняется ли связь на отложенных товарах.</p></div>
+  </div>
+  <table>
+    <tr><th>Признак · ρ Спирмена</th><th class="wb">WB, fit → val</th><th class="am">Amazon, fit → val</th></tr>
+    <tr class="pick"><td>Число отрицаний</td><td>−0,2866 → −0,3105</td><td>−0,4023 → −0,3962</td></tr>
+    <tr><td>Число слов</td><td>−0,1573 → −0,1633</td><td>−0,1575 → −0,1537</td></tr>
+    <tr><td>Восклицательные знаки</td><td>+0,0938 → +0,0902</td><td>+0,2132 → +0,2065</td></tr>
+    <tr><td>Вопросительные знаки</td><td>−0,1229 → −0,1294</td><td>−0,0743 → −0,0626</td></tr>
+  </table>
+  <p class="result">Отрицания связаны с низкими оценками. Здесь модель не обучали, поэтому macro-F1 и MAE не считали. Влияние на обе метрики проверили в №4.</p>
+  <p class="foot"><a href="../experiments/part_b/catboost/v1/text_statistics.ipynb">v1 / text_statistics.ipynb</a> · ρ Спирмена: знак показывает направление связи, модуль — её силу.<span class="num">07</span></p>
+</section>
+
+<section id="exp-4">
+  <p class="step">Эксперимент 4 · стекинг</p>
+  <h2>Что будет, если CatBoost увидит прогноз Part A?</h2>
+  <div class="cards">
+    <div class="card"><h3>Проблема</h3><p>CatBoost на одних текстовых признаках уступал сильной линейной модели. Хотим сохранить её сигнал и дать CatBoost возможность уточнить прогноз.</p></div>
+    <div class="card"><h3>Что сделали</h3><p>Передали CatBoost пять баллов Part A — по одному на каждую звезду. Отдельно проверили статистики текста. Для обучающих отзывов прогнозы Part A получали на отложенных товарах.</p></div>
+  </div>
+  <table class="dense">
+    <tr><th>Тест · macro-F1 / MAE</th><th class="wb">WB</th><th class="am">Amazon</th></tr>
+    <tr><td>Контроль: без скоров и без статистик</td><td>0,45195 / 0,33945</td><td>0,52583 / 0,38211</td></tr>
+    <tr><td>Только статистики</td><td>0,45879 / 0,33513</td><td>0,52499 / 0,37875</td></tr>
+    <tr><td>Только скоры Part A</td><td>0,49170 / <strong>0,28952</strong></td><td>0,55646 / <strong>0,30883</strong></td></tr>
+    <tr class="pick"><td>Скоры Part A + статистики</td><td>0,49530 / 0,29134</td><td>0,55651 / 0,30967</td></tr>
+  </table>
+  <p class="result">Скоры Part A дали главный прирост: +3,98 / +3,06 п. п. macro-F1 и −0,050 / −0,073 MAE (WB / Amazon). Статистики слегка подняли F1 на WB, но увеличили MAE на обеих площадках.</p>
+  <p class="foot"><a href="../experiments/part_b/catboost/v1/experiments_4.ipynb">v1 / experiments_4.ipynb</a> · Основа всех вариантов: TF-IDF + χ² + SVD + LDA. Обучение на fit, поправки к баллам — на validation.<span class="num">08</span></p>
+</section>
+
+<section id="summary">
+  <p class="step">Итог · модели на тесте</p>
+  <h2>Part B лидирует по macro-F1, Part A — по MAE</h2>
+  <p class="sub">Сравниваем с простым бейзлайном (TF-IDF + логистическая регрессия) и с двумя финалистами Part A: один настроен на macro-F1, другой — на MAE.</p>
+  <table>
+    <tr><th>Модель</th><th class="wb">WB macro-F1 ↑</th><th class="wb">WB MAE ↓</th><th class="am">Amazon macro-F1 ↑</th><th class="am">Amazon MAE ↓</th></tr>
+    <tr><td>Бейзлайн Part A</td><td>0,457</td><td>0,368</td><td>0,520</td><td>0,382</td></tr>
+    <tr><td>Финалист Part A по macro-F1</td><td>0,486</td><td>0,296</td><td>0,548</td><td>0,333</td></tr>
+    <tr><td>Финалист Part A по MAE</td><td>0,482</td><td class="pick top">0,274</td><td>0,536</td><td class="pick top">0,306</td></tr>
+    <tr><td>Part B: стекинг без статистик</td><td>0,49170</td><td class="top">0,28952</td><td>0,55646</td><td class="top">0,30883</td></tr>
+    <tr><td>Part B: стекинг + статистики</td><td class="pick top">0,49530</td><td>0,29134</td><td class="pick top">0,55651</td><td>0,30967</td></tr>
+  </table>
+  <div class="cards">
+    <div class="card tint"><h3>Что даёт лучший CatBoost</h3><p>К финалисту Part A по macro-F1: <b>+0,93 / +0,85 п. п.</b> по macro-F1 и <b>−0,005 / −0,023</b> по MAE (WB / Amazon). Но модель Part A под MAE ошибается ещё меньше.</p></div>
+    <div class="card"><h3>Одна модель на двух площадках</h3><p>Лучшие пары macro-F1 / MAE: <b>0,49024 / 0,38200</b> в №0 и <b>0,48383 / 0,37864</b> в №1. Стекинг в этом режиме не проверяли.</p></div>
+  </div>
+  <p class="foot"><a href="../experiments/part_b/README.md">Сводка Part B</a> · <a href="../experiments/part_a/README.md">Результаты Part A</a> · Part A обучена на train, стекинг — на fit. Тест использовался повторно.<span class="num">09</span></p>
+</section>
+
+<section id="appendix">
+  <p class="step">Приложение · локальные прогоны вне v1</p>
+  <h2>Что ещё попробовали</h2>
+  <p class="sub">Локальные эксперименты вне v1. Везде пары — macro-F1 / MAE на валидации, кроме явно отмеченного раннего теста.</p>
+  <div class="grid">
+    <div class="card"><h3>Полный TF-IDF</h3><p>Подобрали глубину и веса. Ранний тест, до 30 деревьев: <b>0,331 / 0,656</b> на WB и <b>0,400 / 0,686</b> на Amazon. По обеим метрикам хуже логистической регрессии.</p></div>
+    <div class="card"><h3>SVD слов и символов</h3><p>Сжали словесные и символьные признаки. Лучший CatBoost по F1: <b>0,403 / 0,558</b> на WB, <b>0,459 / 0,544</b> на Amazon. Оба хуже линейного бейзлайна на полном TF-IDF.</p></div>
+    <div class="card"><h3>Статистики поверх SVD</h3><p>Добавили признаки отрицаний и для Amazon — число «!». На WB обе метрики хуже (<b>0,400 / 0,562</b>), на Amazon обе немного лучше (<b>0,463 / 0,541</b>).</p></div>
+    <div class="card"><h3>Стекинг с поправками</h3><p>Настроили поправки к баллам CatBoost на вложенных фолдах по товарам: <b>0,493 / 0,300</b> на WB и <b>0,555 / 0,305</b> на Amazon. Обе метрики лучше пересчитанной Part A.</p></div>
+    <div class="card"><h3>Темы NMF и LDA</h3><p>Добавили темы к стеку. Пример на Amazon: <b>0,538 / 0,366 → 0,540 / 0,362</b>. MAE снизился; по F1 убедительного выигрыша нет.</p></div>
+    <div class="card"><h3>Порядковые модели</h3><p>Проверили модели, которые учитывают порядок звёзд. На WB при одинаковых признаках: <b>0,495 / 0,286</b> против <b>0,494 / 0,294</b> у CatBoost. На Amazon перевеса по F1 нет.</p></div>
+  </div>
+  <p class="foot"><a href="../experiments/part_b/catboost/README.md">Локальная документация CatBoost</a> · Ноутбуки №0–4 вне v1 и сохранённые результаты в catboost/runs/.<span class="num">10</span></p>
+</section>
+
+<section id="per-class">
+  <p class="step">Финал · качество по каждой звезде</p>
+  <h2>Пятёрки узнаём лучше всего, двойки — хуже всего</h2>
+  <p class="sub">Лучший по macro-F1 вариант Part B — CatBoost со скорами Part A и статистиками. Ниже — результаты на тесте для каждой истинной оценки.</p>
+  <table>
+    <tr><th>Оценка</th><th class="wb">WB · отзывов</th><th class="wb">WB · F1 ↑</th><th class="wb">WB · MAE ↓</th><th class="am">Amazon · отзывов</th><th class="am">Amazon · F1 ↑</th><th class="am">Amazon · MAE ↓</th></tr>
+    <tr><td>1★</td><td>4 239</td><td><span class="bar" aria-hidden="true"><span style="--value:61.5%"></span></span>0,615</td><td><span class="bar" aria-hidden="true"><span style="--value:73.2%"></span></span>0,732</td><td>7 304</td><td><span class="bar am" aria-hidden="true"><span style="--value:73.0%"></span></span>0,730</td><td><span class="bar am" aria-hidden="true"><span style="--value:44.3%"></span></span>0,443</td></tr>
+    <tr class="pick"><td>2★</td><td>1 693</td><td><span class="bar" aria-hidden="true"><span style="--value:19.4%"></span></span>0,194</td><td><span class="bar" aria-hidden="true"><span style="--value:99.4%"></span></span>0,994</td><td>3 254</td><td><span class="bar am" aria-hidden="true"><span style="--value:34.1%"></span></span>0,341</td><td><span class="bar am" aria-hidden="true"><span style="--value:74.6%"></span></span>0,746</td></tr>
+    <tr><td>3★</td><td>3 457</td><td><span class="bar" aria-hidden="true"><span style="--value:33.9%"></span></span>0,339</td><td><span class="bar" aria-hidden="true"><span style="--value:88.1%"></span></span>0,881</td><td>4 358</td><td><span class="bar am" aria-hidden="true"><span style="--value:38.8%"></span></span>0,388</td><td><span class="bar am" aria-hidden="true"><span style="--value:79.4%"></span></span>0,794</td></tr>
+    <tr><td>4★</td><td>4 777</td><td><span class="bar" aria-hidden="true"><span style="--value:38.8%"></span></span>0,388</td><td><span class="bar" aria-hidden="true"><span style="--value:76.5%"></span></span>0,765</td><td>6 761</td><td><span class="bar am" aria-hidden="true"><span style="--value:41.3%"></span></span>0,413</td><td><span class="bar am" aria-hidden="true"><span style="--value:66.5%"></span></span>0,665</td></tr>
+    <tr><td>5★</td><td>43 961</td><td><span class="bar" aria-hidden="true"><span style="--value:94.0%"></span></span>0,940</td><td><span class="bar" aria-hidden="true"><span style="--value:12.4%"></span></span>0,124</td><td>39 059</td><td><span class="bar am" aria-hidden="true"><span style="--value:91.2%"></span></span>0,912</td><td><span class="bar am" aria-hidden="true"><span style="--value:13.3%"></span></span>0,133</td></tr>
+  </table>
+  <div class="cards">
+    <div class="card tint"><h3>F1: труднее всего распознать 2★</h3><p>F1 двоек — 0,194 на WB и 0,341 на Amazon. Это самый редкий класс на обеих площадках.</p></div>
+    <div class="card"><h3>MAE: дальше всего промахиваемся на 2–3★</h3><p>На WB максимальная ошибка у двоек (0,994★), на Amazon — у троек (0,794★). У пятёрок — около 0,13★ на обеих площадках.</p></div>
+  </div>
+  <p class="foot"><a href="../experiments/part_b/catboost/v1/experiments_4.ipynb">v1 / experiments_4.ipynb</a> · F1 учитывает пропуски и ложные срабатывания класса; MAE считается по отзывам с этой истинной оценкой.<span class="num">11</span></p>
+</section>
+
+</body></html>
