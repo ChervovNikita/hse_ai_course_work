@@ -9,7 +9,11 @@ from sqlalchemy.exc import DBAPIError, OperationalError, SQLAlchemyError, Timeou
 from sqlalchemy.orm import Session
 
 from bd.models import Experiment
-from service.db.dependencies import DatabaseUnavailable, SessionFactory, get_session_factory
+from service.db.dependencies import (
+    DatabaseUnavailable,
+    SessionFactory,
+    get_session_factory,
+)
 from service.schemas import HealthFailure, Platform
 
 HealthState = Literal["ready"] | HealthFailure

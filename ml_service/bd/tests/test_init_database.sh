@@ -124,4 +124,7 @@ with Session(engine) as session:
     print(f"Random imported row {sample.id} ({sample.origin_id}) matches the CSV.")
 PY
 
-"$python" -m pytest bd/tests/test_experiment_detail_postgres.py bd/tests/test_experiments_postgres.py
+"$python" -m pytest \
+    bd/tests/test_experiment_detail_postgres.py \
+    bd/tests/test_experiments_postgres.py \
+    bd/tests/test_experiment_metrics_postgres.py

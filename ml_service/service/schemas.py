@@ -6,6 +6,7 @@ from bd.models import ExperimentStatus
 
 Platform = Literal["wb", "amazon"]
 Split = Literal["validation", "test"]
+SplitFilter = Literal["train", "test", "all"]
 HealthFailure = Literal["database_unavailable", "schema_not_ready"]
 
 
@@ -97,3 +98,10 @@ class ExperimentListResponse(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class ExperimentMetricsResponse(BaseModel):
+    id: str
+    origin_id: str
+    platform: Platform
+    evaluations: list[EvaluationResponse]

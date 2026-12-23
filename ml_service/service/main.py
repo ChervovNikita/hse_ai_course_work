@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 
 from service.routes.experiment_detail import router as experiment_detail_router
+from service.routes.experiment_metrics import router as experiment_metrics_router
 from service.routes.experiments import router as experiments_router
 from service.routes.health import router as health_router
 from service.routes.info import router as info_router
@@ -10,3 +11,4 @@ app.include_router(info_router)
 app.include_router(health_router)
 app.include_router(experiments_router)
 app.include_router(experiment_detail_router)
+app.include_router(experiment_metrics_router)
