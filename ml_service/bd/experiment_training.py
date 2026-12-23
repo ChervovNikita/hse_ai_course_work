@@ -5,6 +5,7 @@ from copy import deepcopy
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from bd.dataset_versions import PART_A_DATASET_VERSIONS
 from bd.models import Experiment, ExperimentTrainingJob, service_experiment_number
 
 PART_A_TEMPLATE = re.compile(r"A(?:[1-9][0-9]?|1[0-3][0-9]|140)")
@@ -69,6 +70,7 @@ def process_next_training_job(session: Session, train: Trainer) -> bool:
     else:
         experiment.status = "completed"
         experiment.is_model_available = True
+        experiment.dataset_version = PART_A_DATASET_VERSIONS[experiment.platform]
     job.finished = True
     return True
 

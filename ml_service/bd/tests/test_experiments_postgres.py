@@ -36,7 +36,7 @@ def test_experiments_returns_published_data_in_id_order(client: TestClient) -> N
     assert [item["id"] for item in body["items"]] == [row.id for row in expected[:20]]
     for item, stored in zip(body["items"], expected):
         assert item["evaluations"] == stored.evaluations
-        assert item["dataset_version"] == stored.training_config.get("dataset_version")
+        assert item["dataset_version"] == stored.dataset_version == f"{stored.platform}-v1"
         assert item["status"] == stored.status
         assert item["optional_parameters"] == stored.optional_parameters
         assert item["is_model_available"] == stored.is_model_available

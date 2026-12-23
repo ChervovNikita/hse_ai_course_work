@@ -20,6 +20,7 @@ class CompareReader:
                 id="A1",
                 origin_id="first",
                 platform="wb",
+                dataset_version="wb-v1",
                 title="Первый",
                 description=None,
                 status="completed",
@@ -41,6 +42,7 @@ class CompareReader:
                 id="A2",
                 origin_id="second",
                 platform="amazon",
+                dataset_version="amazon-v1",
                 title="Второй",
                 description=None,
                 status="completed",
@@ -95,6 +97,8 @@ def test_compare_returns_full_records_and_differences(client: TestClient) -> Non
     assert body["split"] == "all"
     assert body["left"]["id"] == "A1"
     assert body["right"]["id"] == "A2"
+    assert body["left"]["dataset_version"] == "wb-v1"
+    assert body["right"]["dataset_version"] == "amazon-v1"
     assert body["left"]["optional_parameters"] is None
     assert body["right"]["optional_parameters"] == {"category": "Категория товара"}
     assert body["left"]["is_model_available"] is False
@@ -107,9 +111,9 @@ def test_compare_returns_full_records_and_differences(client: TestClient) -> Non
     assert differences["training_config.model.C"]["right"]["value"] == 2.0
     assert differences["dataset_version"] == {
         "path": "dataset_version",
-        "reason": "unknown",
-        "left": {"state": "null", "value": None},
-        "right": {"state": "null", "value": None},
+        "reason": "different",
+        "left": {"state": "value", "value": "wb-v1"},
+        "right": {"state": "value", "value": "amazon-v1"},
     }
     assert differences["evaluations.validation[0].split_id"]["reason"] == "unknown"
     assert differences["evaluations.validation[0].metrics.macro_f1"]["right"]["state"] == "missing"

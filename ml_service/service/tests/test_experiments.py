@@ -3,6 +3,7 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
+from bd.import_experiments import SOURCE_CSV, load_experiments
 from bd.models import Experiment
 from service.db.dependencies import DatabaseUnavailable
 from service.db.repository import get_experiment_lister
@@ -17,6 +18,7 @@ def make_experiment(experiment_id: str, platform: Platform) -> Experiment:
         platform=platform,
         title=experiment_id,
         description=None,
+        dataset_version=f"{platform}-v1",
         training_config={"model": {"name": "logreg", "C": 2.0}},
         evaluations=[
             {
@@ -69,6 +71,7 @@ def test_experiments_returns_all_fields_and_default_page(
     client: TestClient, lister: InMemoryLister
 ) -> None:
     lister.experiments[0].status = "failed"
+    lister.experiments[0].dataset_version = None
     lister.experiments[0].optional_parameters = {"has_title": "Есть ли заголовок"}
     lister.experiments[0].is_model_available = True
     response = client.get("/experiments", params={"extra": ""})
@@ -100,6 +103,16 @@ def test_experiments_returns_all_fields_and_default_page(
     }
     assert body["items"][1]["optional_parameters"] is None
     assert body["items"][1]["is_model_available"] is False
+    assert body["items"][1]["dataset_version"] == "amazon-v1"
+
+
+def test_part_a_import_records_both_dataset_versions() -> None:
+    experiments = load_experiments(SOURCE_CSV)
+    assert len(experiments) == 140
+    assert {(row["platform"], row["dataset_version"]) for row in experiments} == {
+        ("wb", "wb-v1"),
+        ("amazon", "amazon-v1"),
+    }
 
 
 def test_experiments_filters_before_pagination(client: TestClient) -> None:

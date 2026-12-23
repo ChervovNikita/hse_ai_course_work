@@ -45,7 +45,7 @@ def test_experiment_detail_matches_csv_by_id_and_origin_id(client: TestClient) -
             "filters": json.loads(source["filters"]),
             "decoding": source["decode"],
         },
-        "dataset_version": None,
+        "dataset_version": "wb-v1",
         "status": "completed",
         "optional_parameters": None,
         "is_model_available": False,

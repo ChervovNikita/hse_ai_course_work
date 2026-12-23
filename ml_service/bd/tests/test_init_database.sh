@@ -88,6 +88,11 @@ with Session(engine) as session:
     authors = dict(session.execute(select(Experiment.id, Experiment.author)).all())
     if any(authors[experiment_id] != "chervovn04" for experiment_id in expected_ids):
         raise SystemExit("Expected author=chervovn04 for all 140 Part A rows")
+    snapshot_versions = session.execute(
+        select(Experiment.platform, Experiment.dataset_version).where(Experiment.id.in_(expected_ids))
+    ).all()
+    if any(version != f"{platform}-v1" for platform, version in snapshot_versions):
+        raise SystemExit("Expected all Part A records to have their platform's fixed dataset version")
 
     sample = session.scalars(
         select(Experiment)

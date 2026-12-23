@@ -36,6 +36,7 @@ def test_training_lifecycle_and_catalog(tmp_path: Path) -> None:
         assert experiment.status == "running"
         assert not experiment.is_model_available
         assert experiment.evaluations == []
+        assert experiment.dataset_version is None
         assert experiment.training_config == template.training_config
 
     # Real child processes, with no ML libraries, datasets or existing weights.
@@ -57,7 +58,9 @@ def test_training_lifecycle_and_catalog(tmp_path: Path) -> None:
 
     with TestClient(app) as client:
         assert client.post("/forward", json={"experiment_id": first.id, "text": "Отзыв"}).status_code == 409
-        assert client.get(f"/experiments/{first.id}").json()["status"] == "running"
+        detail = client.get(f"/experiments/{first.id}").json()
+        assert detail["status"] == "running"
+        assert detail["dataset_version"] is None
 
     trainer = partial(train_experiment, python=runner, model_dir=tmp_path)
     for _ in range(2):
@@ -75,14 +78,18 @@ def test_training_lifecycle_and_catalog(tmp_path: Path) -> None:
             items = {item["id"]: item for item in page["items"]}
             assert items[first.id]["status"] == "completed"
             assert items[first.id]["is_model_available"] is True
+            assert items[first.id]["dataset_version"] == "wb-v1"
             assert items[second.id]["status"] == "failed"
             assert items[second.id]["is_model_available"] is False
+            assert items[second.id]["dataset_version"] is None
             metrics = client.get(f"/experiments/{first.id}/metrics").json()["evaluations"]
             assert metrics[0]["metrics"][0] == {"name": "macro_f1", "value": 0.4}
             comparison = client.get(
                 "/models/compare", params={"left_experiment_id": "A2", "right_experiment_id": first.id}
             )
             assert comparison.status_code == 200
+            assert comparison.json()["left"]["dataset_version"] == "wb-v1"
+            assert comparison.json()["right"]["dataset_version"] == "wb-v1"
             assert comparison.json()["right"]["author"] == first.author
             response = client.post("/forward", json={"experiment_id": first.id, "text": "Отзыв"})
             assert response.status_code == 200

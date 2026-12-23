@@ -9,6 +9,7 @@ from typing import cast
 from sqlalchemy import Table, create_engine
 from sqlalchemy.dialects.postgresql import insert
 
+from bd.dataset_versions import PART_A_DATASET_VERSIONS
 from bd.models import Experiment
 from bd.settings import database_url
 
@@ -40,6 +41,7 @@ def parse_experiment(number: int, row: dict[str, str]) -> dict[str, object]:
         "id": f"A{number}",
         "origin_id": origin_id,
         "platform": platform,
+        "dataset_version": PART_A_DATASET_VERSIONS[platform],
         "title": origin_id,
         "description": row["note"].strip() or None,
         "status": "completed",

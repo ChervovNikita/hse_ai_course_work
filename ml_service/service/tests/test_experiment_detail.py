@@ -17,6 +17,7 @@ def make_experiment(experiment_id: str, platform: Platform) -> Experiment:
         platform=platform,
         title="Бейзлайн",
         description=None,
+        dataset_version=f"{platform}-v1",
         status="completed",
         is_model_available=False,
         training_config={"model": {"name": "logreg", "C": 2.0}},
@@ -68,7 +69,7 @@ def test_detail_returns_json_for_public_id(client: TestClient) -> None:
         "title": "Бейзлайн",
         "description": None,
         "training_config": {"model": {"name": "logreg", "C": 2.0}},
-        "dataset_version": None,
+        "dataset_version": "wb-v1",
         "status": "completed",
         "optional_parameters": None,
         "is_model_available": False,
@@ -89,6 +90,7 @@ def test_detail_searches_origin_id_with_platform(
     assert response.status_code == 200
     assert response.json()["id"] == "A2"
     assert response.json()["platform"] == "amazon"
+    assert response.json()["dataset_version"] == "amazon-v1"
     assert response.json()["available_splits"] == []
 
 

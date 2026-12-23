@@ -73,6 +73,7 @@ class Experiment(Base):
     optional_parameters: Mapped[dict[str, str] | None] = mapped_column(JSONB(none_as_null=True))
     is_model_available: Mapped[bool] = mapped_column(Boolean, server_default=false())
     author: Mapped[str | None] = mapped_column(Text)
+    dataset_version: Mapped[str | None] = mapped_column(Text)
 
 
 class ExperimentTrainingJob(Base):
