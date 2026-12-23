@@ -44,7 +44,7 @@ PY
 ```bash
 export ML_AUTH_USERS_FILE="$HOME/.config/hse-ml-service/auth_users.json"
 export ML_JWT_SECRET_FILE="$HOME/.config/hse-ml-service/jwt_secret"
-.venv/bin/python -m uvicorn service.main:app --reload
+.venv/bin/python -m uvicorn service.main:app --app-dir .. --reload
 ```
 
 ## Получить и использовать токен

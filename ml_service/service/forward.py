@@ -1,8 +1,17 @@
-from collections.abc import Mapping
+import os
+from collections.abc import Callable, Mapping
+from pathlib import Path
 
 from pydantic import JsonValue
 
 from bd.models import Experiment
+from utils.part_a_inference import (
+    DEFAULT_MODEL_DIR,
+    load_part_a_artifact,
+    predict_part_a,
+)
+
+ModelPredictor = Callable[[Experiment, str, Mapping[str, JsonValue]], int]
 
 
 class MissingModelParameters(ValueError):
@@ -20,3 +29,13 @@ def validate_forward_parameters(
     missing = sorted(name for name in (experiment.optional_parameters or {}) if values.get(name) is None)
     if missing:
         raise MissingModelParameters(missing)
+
+
+def predict_rating(experiment: Experiment, text: str, parameters: Mapping[str, JsonValue]) -> int:
+    model_dir = Path(os.getenv("ML_MODEL_DIR") or DEFAULT_MODEL_DIR)
+    artifact = load_part_a_artifact(model_dir, experiment.id, experiment.origin_id, experiment.platform)
+    return predict_part_a(artifact, text, parameters)
+
+
+def get_model_predictor() -> ModelPredictor:
+    return predict_rating

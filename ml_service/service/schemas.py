@@ -7,6 +7,7 @@ from pydantic import (
     JsonValue,
     SecretStr,
     StringConstraints,
+    field_validator,
 )
 
 from bd.models import ExperimentStatus
@@ -149,3 +150,39 @@ class ExperimentComparisonResponse(BaseModel):
     right: ExperimentListItem
     split: SplitFilter
     differences: list[ExperimentDifference]
+
+
+class ForwardRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    experiment_id: Annotated[str, StringConstraints(pattern=r"^[AB][1-9][0-9]*$")]
+    text: Annotated[str, Field(min_length=1, max_length=10_000)]
+    optional_parameters: dict[str, JsonValue] = Field(default_factory=dict)
+
+    @field_validator("text")
+    @classmethod
+    def reject_blank_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Текст отзыва не может быть пустым")
+        return value
+
+
+class ForwardResponse(BaseModel):
+    experiment_id: str
+    platform: Platform
+    rating: Annotated[int, Field(ge=1, le=5)]
+
+
+class ForwardParameterProblem(BaseModel):
+    code: Literal["missing_model_parameters", "invalid_model_parameters"]
+    fields: list[str]
+
+
+class ForwardValidationIssue(BaseModel):
+    loc: list[str | int]
+    msg: str
+    type: str
+
+
+class ForwardValidationResponse(BaseModel):
+    detail: list[ForwardValidationIssue] | ForwardParameterProblem

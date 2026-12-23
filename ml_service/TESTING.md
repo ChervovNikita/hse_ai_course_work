@@ -20,6 +20,7 @@
 .venv/bin/python -m pytest service/tests/test_compare.py
 .venv/bin/python -m pytest service/tests/test_auth_token.py
 .venv/bin/python -m pytest service/tests/test_forward_parameters.py
+.venv/bin/python -m pytest service/tests/test_forward.py
 
 # Все быстрые тесты, в том числе выбор конфигураций экспортёра
 .venv/bin/python -m pytest
@@ -27,7 +28,7 @@
 
 Это единый шаблон для тестов API через FastAPI `TestClient`. По умолчанию `pytest` не запускает Docker и не требует PostgreSQL: в тестах ручек подменяем зависимость доступа к БД. Тестовые файлы добавляем вместе с соответствующими маршрутами.
 
-Для ручной проверки `/info` из `ml_service/` запустите `.venv/bin/python -m uvicorn service.main:app --reload`. В другом терминале выполните `curl http://127.0.0.1:8000/info` или откройте Swagger: <http://127.0.0.1:8000/docs>.
+Для ручной проверки `/info` из `ml_service/` запустите `.venv/bin/python -m uvicorn service.main:app --app-dir .. --reload`. В другом терминале выполните `curl http://127.0.0.1:8000/info` или откройте Swagger: <http://127.0.0.1:8000/docs>.
 
 Для ручной проверки карточки нужна заполненная PostgreSQL (см. [инструкцию запуска](bd/README.md)). Запустите тот же локальный FastAPI и выполните:
 
@@ -41,7 +42,25 @@ curl 'http://127.0.0.1:8000/models/compare?left_experiment_id=A1&right_experimen
 
 Тесты `/auth/token` сами создают временную конфигурацию и ключ. Для ручной проверки см. [AUTH.md](AUTH.md); не используйте реальные пароли в тестовых файлах.
 
-`test_forward_parameters.py` проверяет подготовленную валидацию дополнительных входов. HTTP-маршрут `/forward` пока не подключён.
+Тесты `/forward` подменяют чтение каталога и модель. Для ручного вызова с реальной моделью сначала поднимите PostgreSQL, зарегистрируйте готовый `A2` через экспортёр (см. [utils/README.md](utils/README.md)) и установите ML-зависимости в окружение API:
+
+```bash
+.venv/bin/python -m pip install -r utils/requirements.txt
+.venv/bin/python -m uvicorn service.main:app --app-dir .. --reload
+```
+
+```bash
+curl -H 'Content-Type: application/json' \
+  -d '{"experiment_id":"A2","text":"Товар пришёл вовремя, но упаковка была повреждена"}' \
+  http://127.0.0.1:8000/forward
+```
+
+Если подготовленные модели лежат вне `ml_service/models/`, задайте `ML_MODEL_DIR` на корневой каталог с `part_a/`. Для проверки реального `A2.joblib` без запуска API и БД выполните **из корня репозитория** в ML-окружении:
+
+```bash
+ML_FORWARD_SMOKE=1 .venv/bin/python -m pytest -c ml_service/pyproject.toml \
+  ml_service/utils/tests/test_part_a_inference.py -k real_a2
+```
 
 Проверки сохранения ML-преобразователей и декодеров требуют ML-зависимостей; без них эти тесты пропускаются. Если зависимости установлены в корневой `.venv`, выполните из корня репозитория без обучения на исходных данных:
 
