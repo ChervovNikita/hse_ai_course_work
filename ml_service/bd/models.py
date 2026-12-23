@@ -1,6 +1,10 @@
+from typing import Literal
+
 from sqlalchemy import CheckConstraint, Index, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+ExperimentStatus = Literal["draft", "running", "completed", "failed", "stopped"]
 
 
 class Base(DeclarativeBase):
@@ -11,6 +15,10 @@ class Experiment(Base):
     __tablename__ = "experiments"
     __table_args__ = (
         CheckConstraint("platform IN ('wb', 'amazon')", name="ck_experiments_platform"),
+        CheckConstraint(
+            "status IN ('draft', 'running', 'completed', 'failed', 'stopped')",
+            name="ck_experiments_status",
+        ),
         CheckConstraint(
             "jsonb_typeof(training_config) = 'object'",
             name="ck_experiments_training_config_object",
@@ -31,3 +39,4 @@ class Experiment(Base):
     evaluations: Mapped[list[dict[str, object]]] = mapped_column(
         JSONB, server_default=text("'[]'::jsonb")
     )
+    status: Mapped[ExperimentStatus] = mapped_column(Text, server_default=text("'completed'"))

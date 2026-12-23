@@ -2,6 +2,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from bd.models import ExperimentStatus
+
 Platform = Literal["wb", "amazon"]
 Split = Literal["validation", "test"]
 HealthFailure = Literal["database_unavailable", "schema_not_ready"]
@@ -67,5 +69,5 @@ class ExperimentDetailResponse(BaseModel):
     description: str | None
     training_config: TrainingConfig
     dataset_version: str | None
-    status: Literal["completed"]
+    status: ExperimentStatus
     available_splits: list[Split]

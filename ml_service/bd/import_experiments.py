@@ -41,6 +41,7 @@ def parse_experiment(number: int, row: dict[str, str]) -> dict[str, object]:
         "platform": platform,
         "title": origin_id,
         "description": row["note"].strip() or None,
+        "status": "completed",
         "training_config": {
             "model": json.loads(row["model"]),
             "features": json.loads(row["features"]),
@@ -80,7 +81,7 @@ def main() -> None:
         set_={
             column.name: statement.excluded[column.name]
             for column in table.columns
-            if not column.primary_key
+            if not column.primary_key and column.name != "status"
         },
     )
     engine = create_engine(database_url())

@@ -17,6 +17,7 @@ def make_experiment(experiment_id: str, platform: Platform) -> Experiment:
         platform=platform,
         title="Бейзлайн",
         description=None,
+        status="completed",
         training_config={"model": {"name": "logreg", "C": 2.0}},
         evaluations=[{"split": "validation", "metrics": [{"name": "macro_f1", "value": 0.457}]}],
     )
@@ -85,6 +86,15 @@ def test_detail_searches_origin_id_with_platform(
     assert response.json()["id"] == "A2"
     assert response.json()["platform"] == "amazon"
     assert response.json()["available_splits"] == []
+
+
+def test_detail_returns_saved_status(client: TestClient, reader: InMemoryReader) -> None:
+    reader.experiments[0].status = "stopped"
+
+    response = client.get("/experiments/A1")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "stopped"
 
 
 def test_detail_returns_404_for_missing_public_id(client: TestClient) -> None:

@@ -12,7 +12,7 @@ def build_experiment_detail(experiment: Experiment) -> ExperimentDetailResponse:
             "description": experiment.description,
             "training_config": experiment.training_config,
             "dataset_version": experiment.training_config.get("dataset_version"),
-            "status": "completed",
+            "status": experiment.status,
             "available_splits": list(
                 dict.fromkeys(
                     EvaluationSplit.model_validate(evaluation).split

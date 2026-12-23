@@ -39,6 +39,6 @@ curl 'http://127.0.0.1:8000/experiments/f02_word12?by=origin_id&platform=wb'
 bash bd/tests/test_init_database.sh
 ```
 
-Она требует Docker Compose и поднимает временную PostgreSQL. `bd/tests/test_health_postgres.py` проверяет `/health` до миграции (`503`) и сразу после неё (`200`, ещё до загрузки записей). Затем скрипт сверяет импорт с CSV, а `bd/tests/test_experiment_detail_postgres.py` сравнивает карточки по публичному ID и `origin_id` с CSV и проверяет `404` для отсутствующего ID. Все эти HTTP-проверки используют `TestClient` без подмены репозитория. При завершении временная БД удаляется; постоянная БД не затрагивается.
+Она требует Docker Compose и поднимает временную PostgreSQL. `bd/tests/test_health_postgres.py` проверяет `/health` до миграций (`503`) и после них (`200`, ещё до загрузки записей). Затем скрипт проверяет 140 записей со статусом `completed` и сверяет импорт с CSV, а `bd/tests/test_experiment_detail_postgres.py` сравнивает карточки по публичному ID и `origin_id` с CSV и проверяет `404` для отсутствующего ID. Все эти HTTP-проверки используют `TestClient` без подмены репозитория. При завершении временная БД удаляется; постоянная БД не затрагивается.
 
 Идея общего запуска: `.venv/bin/python -m pytest --with-postgres`. Этот флаг пока не реализован; интеграционный тест запускайте через скрипт выше.

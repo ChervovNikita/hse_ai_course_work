@@ -67,6 +67,11 @@ with Session(engine) as session:
     count = session.scalar(select(func.count()).select_from(Experiment))
     if count != 140:
         raise SystemExit(f"Expected 140 experiments, found {count}")
+    completed = session.scalar(
+        select(func.count()).select_from(Experiment).where(Experiment.status == "completed")
+    )
+    if completed != count:
+        raise SystemExit(f"Expected all {count} imported experiments to be completed, found {completed}")
 
     sample = session.scalars(select(Experiment).order_by(func.random()).limit(1)).one()
     prefix, number = sample.id[:1], sample.id[1:]
@@ -97,6 +102,7 @@ with Session(engine) as session:
         "platform": source["dataset"],
         "title": source["exp_id"].strip(),
         "description": source["note"].strip() or None,
+        "status": "completed",
         "training_config": expected_config,
     }
     for field, expected in fields.items():
