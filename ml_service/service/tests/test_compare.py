@@ -23,6 +23,7 @@ class CompareReader:
                 title="Первый",
                 description=None,
                 status="completed",
+                is_model_available=False,
                 training_config={"model": {"name": "logreg", "C": 1.0}},
                 evaluations=[
                     {
@@ -43,6 +44,7 @@ class CompareReader:
                 title="Второй",
                 description=None,
                 status="completed",
+                is_model_available=True,
                 optional_parameters={"category": "Категория товара"},
                 training_config={"model": {"name": "logreg", "C": 2.0}},
                 evaluations=[
@@ -95,10 +97,13 @@ def test_compare_returns_full_records_and_differences(client: TestClient) -> Non
     assert body["right"]["id"] == "A2"
     assert body["left"]["optional_parameters"] is None
     assert body["right"]["optional_parameters"] == {"category": "Категория товара"}
+    assert body["left"]["is_model_available"] is False
+    assert body["right"]["is_model_available"] is True
     assert body["right"]["evaluations"][0]["metrics"][0] == {"name": "mae", "value": None}
     differences = {row["path"]: row for row in body["differences"]}
     assert differences["platform"]["reason"] == "different"
     assert differences["optional_parameters"]["reason"] == "unknown"
+    assert differences["is_model_available"]["reason"] == "different"
     assert differences["training_config.model.C"]["right"]["value"] == 2.0
     assert differences["dataset_version"] == {
         "path": "dataset_version",

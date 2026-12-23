@@ -83,7 +83,8 @@ def main() -> None:
         set_={
             column.name: statement.excluded[column.name]
             for column in table.columns
-            if not column.primary_key and column.name not in {"status", "optional_parameters"}
+            if not column.primary_key
+            and column.name not in {"status", "optional_parameters", "is_model_available"}
         },
     )
     engine = create_engine(database_url())

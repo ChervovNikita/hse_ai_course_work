@@ -78,6 +78,13 @@ with Session(engine) as session:
     ).first()
     if configured is not None:
         raise SystemExit("Expected SQL NULL in optional_parameters for imported CSV experiments")
+    available = session.scalars(
+        select(Experiment.id)
+        .where(Experiment.id.in_(expected_ids), Experiment.is_model_available.is_(True))
+        .limit(1)
+    ).first()
+    if available is not None:
+        raise SystemExit("Expected newly imported experiments to have is_model_available=false")
 
     sample = session.scalars(
         select(Experiment)
@@ -136,3 +143,4 @@ PY
     bd/tests/test_experiments_postgres.py \
     bd/tests/test_experiment_metrics_postgres.py \
     bd/tests/test_compare_postgres.py
+ML_DB_TEST_PROJECT="$project" "$python" -m pytest bd/tests/test_model_availability_postgres.py

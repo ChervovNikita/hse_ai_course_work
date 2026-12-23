@@ -39,6 +39,7 @@ def test_experiments_returns_published_data_in_id_order(client: TestClient) -> N
         assert item["dataset_version"] == stored.training_config.get("dataset_version")
         assert item["status"] == stored.status
         assert item["optional_parameters"] == stored.optional_parameters
+        assert item["is_model_available"] == stored.is_model_available
 
 
 @pytest.mark.parametrize("platform", ["wb", "amazon"])

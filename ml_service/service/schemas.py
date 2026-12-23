@@ -107,6 +107,7 @@ class ExperimentResponse(BaseModel):
     dataset_version: str | None
     status: ExperimentStatus
     optional_parameters: dict[str, str] | None
+    is_model_available: bool
 
 
 class ExperimentDetailResponse(ExperimentResponse):

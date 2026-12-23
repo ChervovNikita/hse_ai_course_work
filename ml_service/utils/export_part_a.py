@@ -2,6 +2,7 @@ import argparse
 import csv
 import hashlib
 import json
+import subprocess
 import tempfile
 from collections import defaultdict
 from collections.abc import Sequence
@@ -13,6 +14,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE_CSV = ROOT / "experiments" / "part_a" / "results.csv"
 OUTPUT_DIR = ROOT / "ml_service" / "models" / "part_a"
+SERVICE_DIR = ROOT / "ml_service"
+DB_PYTHON = SERVICE_DIR / ".venv" / "bin" / "python"
 CATALOG_SIZE = 140
 DEFAULT_ID = "A2"
 METRIC_NAMES = ("macro_f1", "mae", "accuracy", *(f"f1_{i}" for i in range(1, 6)))
@@ -92,22 +95,39 @@ def _package_versions() -> dict[str, str]:
     return versions
 
 
-def export(configs: list[ExperimentConfig], output_dir: Path, *, overwrite: bool) -> None:
-    import joblib
-    import numpy as np
-    from experiments.part_a import common
-    from ml import prepare_splits
+def _update_model_availability(config: ExperimentConfig, artifact: Path) -> None:
+    if artifact.parent.resolve() != OUTPUT_DIR.resolve():
+        return
+    try:
+        subprocess.run(
+            [str(DB_PYTHON), "-m", "bd.model_availability", config.id, str(artifact.resolve())],
+            cwd=SERVICE_DIR,
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise RuntimeError(
+            f"{config.id}: artifact kept at {artifact}, but availability was not updated. "
+            "Check the service environment, PostgreSQL and migrations, then rerun without --overwrite."
+        ) from error
 
+
+def export(configs: list[ExperimentConfig], output_dir: Path, *, overwrite: bool) -> None:
     groups: dict[str, dict[str, list[ExperimentConfig]]] = defaultdict(lambda: defaultdict(list))
     for config in configs:
         output = output_dir / f"{config.id}.joblib"
         if output.exists() and not overwrite:
-            print(f"{config.id}: already exists; skip", flush=True)
+            print(f"{config.id}: artifact already exists; skip training", flush=True)
+            _update_model_availability(config, output)
             continue
         features_key = json.dumps(config.features, sort_keys=True)
         groups[config.platform][features_key].append(config)
     if not groups:
         return
+
+    import joblib
+    import numpy as np
+    from experiments.part_a import common
+    from ml import prepare_splits
 
     output_dir.mkdir(parents=True, exist_ok=True)
     versions = _package_versions()
@@ -141,6 +161,7 @@ def export(configs: list[ExperimentConfig], output_dir: Path, *, overwrite: bool
                     np,
                     common,
                 )
+                _update_model_availability(config, output_dir / f"{config.id}.joblib")
             del x_fit, x_val, feature_artifact
         del data
 
@@ -221,7 +242,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         return
     if Path.cwd().resolve() != ROOT:
         parser.error("Run the export from the repository root")
-    export(configs, args.output_dir, overwrite=args.overwrite)
+    try:
+        export(configs, args.output_dir, overwrite=args.overwrite)
+    except RuntimeError as error:
+        parser.exit(1, f"{error}\n")
 
 
 if __name__ == "__main__":

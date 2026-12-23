@@ -1,6 +1,10 @@
+from pathlib import Path
+
 import pytest
+from ml_service.utils import export_part_a
 from ml_service.utils.export_part_a import (
     CATALOG_SIZE,
+    export,
     load_catalog,
     select_experiments,
 )
@@ -34,3 +38,40 @@ def test_all_selects_the_catalog_in_csv_order() -> None:
 def test_unknown_id_fails_before_training() -> None:
     with pytest.raises(ValueError, match="A0"):
         select_experiments(load_catalog(), ["A0"], False)
+
+
+def test_existing_artifact_in_serving_folder_updates_availability_without_training(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = select_experiments(load_catalog(), None, False)[0]
+    artifact = tmp_path / "A2.joblib"
+    artifact.write_bytes(b"test artifact")
+    monkeypatch.setattr(export_part_a, "OUTPUT_DIR", tmp_path)
+    calls: list[list[str]] = []
+
+    def run(command: list[str], *, cwd: Path, check: bool) -> None:
+        assert cwd == export_part_a.SERVICE_DIR
+        assert check is True
+        calls.append(command)
+
+    monkeypatch.setattr(export_part_a.subprocess, "run", run)
+    export([config], tmp_path, overwrite=False)
+
+    assert calls == [
+        [str(export_part_a.DB_PYTHON), "-m", "bd.model_availability", "A2", str(artifact)]
+    ]
+    assert artifact.read_bytes() == b"test artifact"
+
+
+def test_existing_artifact_outside_serving_folder_does_not_update_database(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = select_experiments(load_catalog(), None, False)[0]
+    (tmp_path / "A2.joblib").write_bytes(b"test artifact")
+    monkeypatch.setattr(export_part_a, "OUTPUT_DIR", tmp_path / "published")
+
+    def run(*args: object, **kwargs: object) -> None:
+        pytest.fail("A private export should not update PostgreSQL")
+
+    monkeypatch.setattr(export_part_a.subprocess, "run", run)
+    export([config], tmp_path, overwrite=False)

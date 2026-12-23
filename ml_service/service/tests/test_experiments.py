@@ -27,6 +27,7 @@ def make_experiment(experiment_id: str, platform: Platform) -> Experiment:
             }
         ],
         status="completed",
+        is_model_available=False,
     )
 
 
@@ -69,6 +70,7 @@ def test_experiments_returns_all_fields_and_default_page(
 ) -> None:
     lister.experiments[0].status = "failed"
     lister.experiments[0].optional_parameters = {"has_title": "Есть ли заголовок"}
+    lister.experiments[0].is_model_available = True
     response = client.get("/experiments", params={"extra": ""})
 
     assert response.status_code == 200
@@ -93,8 +95,10 @@ def test_experiments_returns_all_fields_and_default_page(
         "dataset_version": None,
         "status": "failed",
         "optional_parameters": {"has_title": "Есть ли заголовок"},
+        "is_model_available": True,
     }
     assert body["items"][1]["optional_parameters"] is None
+    assert body["items"][1]["is_model_available"] is False
 
 
 def test_experiments_filters_before_pagination(client: TestClient) -> None:

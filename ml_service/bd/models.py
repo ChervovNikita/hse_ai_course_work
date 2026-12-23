@@ -1,6 +1,6 @@
 from typing import Literal
 
-from sqlalchemy import CheckConstraint, Index, Text, text
+from sqlalchemy import Boolean, CheckConstraint, Index, Text, false, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -46,3 +46,4 @@ class Experiment(Base):
     )
     status: Mapped[ExperimentStatus] = mapped_column(Text, server_default=text("'completed'"))
     optional_parameters: Mapped[dict[str, str] | None] = mapped_column(JSONB(none_as_null=True))
+    is_model_available: Mapped[bool] = mapped_column(Boolean, server_default=false())

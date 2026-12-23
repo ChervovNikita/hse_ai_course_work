@@ -18,6 +18,7 @@ def make_experiment(experiment_id: str, platform: Platform) -> Experiment:
         title="Бейзлайн",
         description=None,
         status="completed",
+        is_model_available=False,
         training_config={"model": {"name": "logreg", "C": 2.0}},
         evaluations=[{"split": "validation", "metrics": [{"name": "macro_f1", "value": 0.457}]}],
     )
@@ -70,6 +71,7 @@ def test_detail_returns_json_for_public_id(client: TestClient) -> None:
         "dataset_version": None,
         "status": "completed",
         "optional_parameters": None,
+        "is_model_available": False,
         "available_splits": ["validation"],
     }
 
@@ -98,13 +100,15 @@ def test_detail_returns_saved_status(client: TestClient, reader: InMemoryReader)
     assert response.json()["status"] == "stopped"
 
 
-def test_detail_returns_optional_parameters(client: TestClient, reader: InMemoryReader) -> None:
+def test_detail_returns_model_metadata(client: TestClient, reader: InMemoryReader) -> None:
     reader.experiments[0].optional_parameters = {"category": "Категория товара"}
+    reader.experiments[0].is_model_available = True
 
     response = client.get("/experiments/A1")
 
     assert response.status_code == 200
     assert response.json()["optional_parameters"] == {"category": "Категория товара"}
+    assert response.json()["is_model_available"] is True
 
 
 def test_detail_returns_404_for_missing_public_id(client: TestClient) -> None:
