@@ -1,5 +1,6 @@
 [tool.pytest.ini_options]
-testpaths = ["service/tests"]
+testpaths = ["service/tests", "utils/tests"]
+pythonpath = [".."]
 
 [tool.ruff]
 target-version = "py310"

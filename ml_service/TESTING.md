@@ -21,7 +21,7 @@
 .venv/bin/python -m pytest service/tests/test_auth_token.py
 .venv/bin/python -m pytest service/tests/test_forward_parameters.py
 
-# Тесты всех ручек и правил сравнения
+# Все быстрые тесты, в том числе выбор конфигураций экспортёра
 .venv/bin/python -m pytest
 ```
 
@@ -42,6 +42,15 @@ curl 'http://127.0.0.1:8000/models/compare?left_experiment_id=A1&right_experimen
 Тесты `/auth/token` сами создают временную конфигурацию и ключ. Для ручной проверки см. [AUTH.md](AUTH.md); не используйте реальные пароли в тестовых файлах.
 
 `test_forward_parameters.py` проверяет подготовленную валидацию дополнительных входов. HTTP-маршрут `/forward` пока не подключён.
+
+Проверки сохранения ML-преобразователей и декодеров требуют ML-зависимостей; без них эти тесты пропускаются. Если зависимости установлены в корневой `.venv`, выполните из корня репозитория без обучения на исходных данных:
+
+```bash
+.venv/bin/python -m pip install 'pytest>=8.3,<10'
+.venv/bin/python -m pytest -c ml_service/pyproject.toml ml_service/utils/tests
+```
+
+Сбор реального артефакта на данных описан в [utils/README.md](utils/README.md).
 
 ## Проверки с PostgreSQL
 
