@@ -4,11 +4,8 @@ from service.schemas import (
     ExperimentDetailResponse,
     ExperimentListItem,
     ExperimentMetricsResponse,
-    Split,
     SplitFilter,
 )
-
-EVALUATION_SPLIT_FILTERS: dict[SplitFilter, Split] = {"train": "validation", "test": "test"}
 
 
 def _experiment_fields(experiment: Experiment) -> dict[str, object]:
@@ -47,7 +44,6 @@ def build_experiment_list_item(experiment: Experiment) -> ExperimentListItem:
 def build_experiment_metrics(
     experiment: Experiment, split: SplitFilter
 ) -> ExperimentMetricsResponse:
-    selection = EVALUATION_SPLIT_FILTERS.get(split)
     return ExperimentMetricsResponse.model_validate(
         {
             "id": experiment.id,
@@ -56,7 +52,7 @@ def build_experiment_metrics(
             "evaluations": [
                 evaluation
                 for evaluation in experiment.evaluations
-                if selection is None or evaluation.get("split") == selection
+                if split == "all" or evaluation.get("split") == split
             ],
         }
     )

@@ -30,7 +30,7 @@ def get_experiment_metrics(
     by: LookupModeQuery = "id",
     platform: LookupPlatformQuery = None,
     split: Annotated[
-        SplitFilter, Query(description="train — валидация, test — тест, all — обе выборки")
+        SplitFilter, Query(description="train, validation, test или all (все сохранённые оценки)")
     ] = "all",
 ) -> ExperimentMetricsResponse:
     return build_experiment_metrics(find_experiment(reader, id, by, platform), split)

@@ -23,6 +23,9 @@ def make_experiment(
     ]
     if has_test:
         evaluations.append(
+            {"split": "train", "trained_on": "train", "metrics": [{"name": "macro_f1", "value": 0.6}]}
+        )
+        evaluations.append(
             {
                 "split": "test",
                 "trained_on": "train",
@@ -81,7 +84,13 @@ def test_metrics_returns_saved_evaluations_by_default(
 
 
 @pytest.mark.parametrize(
-    ("split", "expected"), [("train", ["validation"]), ("test", ["test"]), ("all", ["validation", "test"])]
+    ("split", "expected"),
+    [
+        ("train", ["train"]),
+        ("validation", ["validation"]),
+        ("test", ["test"]),
+        ("all", ["validation", "train", "test"]),
+    ],
 )
 def test_metrics_selects_requested_split(client: TestClient, split: str, expected: list[str]) -> None:
     response = client.get("/experiments/A1/metrics", params={"split": split})
@@ -132,7 +141,7 @@ def test_metrics_returns_409_when_origin_id_matches_multiple_rows(
     ("key", "params", "location"),
     [
         ("A1", {"split": ""}, ["query", "split"]),
-        ("A1", {"split": "validation"}, ["query", "split"]),
+        ("A1", {"split": "unknown"}, ["query", "split"]),
         ("A01", {}, ["path", "id"]),
         ("A1", {"by": "other"}, ["query", "by"]),
         ("same-source", {"by": "origin_id"}, ["query", "platform"]),

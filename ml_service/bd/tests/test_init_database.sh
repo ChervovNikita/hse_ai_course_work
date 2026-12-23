@@ -127,4 +127,5 @@ PY
 "$python" -m pytest \
     bd/tests/test_experiment_detail_postgres.py \
     bd/tests/test_experiments_postgres.py \
-    bd/tests/test_experiment_metrics_postgres.py
+    bd/tests/test_experiment_metrics_postgres.py \
+    bd/tests/test_compare_postgres.py

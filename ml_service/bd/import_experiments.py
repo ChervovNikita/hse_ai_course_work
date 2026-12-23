@@ -4,8 +4,9 @@ import json
 from collections import Counter
 from itertools import islice
 from pathlib import Path
+from typing import cast
 
-from sqlalchemy import create_engine
+from sqlalchemy import Table, create_engine
 from sqlalchemy.dialects.postgresql import insert
 
 from bd.models import Experiment
@@ -74,7 +75,7 @@ def main() -> None:
     args = parser.parse_args()
     experiments = load_experiments(args.csv)
 
-    table = Experiment.__table__
+    table = cast(Table, Experiment.__table__)
     statement = insert(table).values(experiments)
     statement = statement.on_conflict_do_update(
         index_elements=[table.c.id],

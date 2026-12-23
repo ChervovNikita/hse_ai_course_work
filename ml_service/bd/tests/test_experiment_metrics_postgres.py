@@ -36,9 +36,9 @@ def test_metrics_matches_stored_evaluations_on_both_lookup_modes() -> None:
         assert all_metrics.status_code == by_origin.status_code == 200
         assert all_metrics.json() == by_origin.json() == expected
 
-        for query_split, saved_split in (("train", "validation"), ("test", "test")):
-            response = client.get(url, params={"split": query_split})
-            selected = [row for row in sample.evaluations if row["split"] == saved_split]
+        for split in ("train", "validation", "test"):
+            response = client.get(url, params={"split": split})
+            selected = [row for row in sample.evaluations if row["split"] == split]
 
             assert response.status_code == 200
             assert response.json() == {**expected, "evaluations": selected}

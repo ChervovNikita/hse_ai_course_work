@@ -1,12 +1,12 @@
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, JsonValue
 
 from bd.models import ExperimentStatus
 
 Platform = Literal["wb", "amazon"]
-Split = Literal["validation", "test"]
-SplitFilter = Literal["train", "test", "all"]
+Split = Literal["train", "validation", "test"]
+SplitFilter = Literal["train", "validation", "test", "all"]
 HealthFailure = Literal["database_unavailable", "schema_not_ready"]
 
 
@@ -64,7 +64,7 @@ class EvaluationSplit(BaseModel):
 
 class MetricResponse(BaseModel):
     name: str
-    value: float
+    value: float | None
     class_label: int | None = None
 
 
@@ -105,3 +105,22 @@ class ExperimentMetricsResponse(BaseModel):
     origin_id: str
     platform: Platform
     evaluations: list[EvaluationResponse]
+
+
+class DifferenceSide(BaseModel):
+    state: Literal["value", "null", "missing"]
+    value: JsonValue
+
+
+class ExperimentDifference(BaseModel):
+    path: str
+    reason: Literal["different", "unknown", "missing"]
+    left: DifferenceSide
+    right: DifferenceSide
+
+
+class ExperimentComparisonResponse(BaseModel):
+    left: ExperimentListItem
+    right: ExperimentListItem
+    split: SplitFilter
+    differences: list[ExperimentDifference]
