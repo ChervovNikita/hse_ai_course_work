@@ -1,6 +1,8 @@
 # Чекпойнт 4 — исследовательский сервис, PRO
 
-[Задание](https://docs.google.com/document/d/1xAoTVa6h70qxN3r0BBO4HL7Hd_L1iQ8b2Rxg8UFixYs/edit?tab=t.0) · [Part A](../experiments/part_a/README.md) · [Part B](../experiments/part_b/README.md)
+**Условие задания:** [Чекпойнт 4. Сервис на FastAPI (Google Docs)](https://docs.google.com/document/d/1xAoTVa6h70qxN3r0BBO4HL7Hd_L1iQ8b2Rxg8UFixYs/edit?tab=t.0)
+
+**Материалы проекта:** [Part A](../experiments/part_a/README.md) · [Part B](../experiments/part_b/README.md)
 
 ## Цель и границы
 
