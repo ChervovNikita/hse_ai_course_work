@@ -113,3 +113,5 @@ with Session(engine) as session:
         raise SystemExit(f"{sample.id}: metrics are missing or differ from the CSV")
     print(f"OK: {count} experiments; random row {sample.id} ({sample.origin_id}) matches the CSV.")
 PY
+
+"$python" -m pytest bd/tests/test_experiment_detail_postgres.py

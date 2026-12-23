@@ -1,0 +1,61 @@
+from typing import Literal
+
+from pydantic import BaseModel
+
+Platform = Literal["wb", "amazon"]
+Split = Literal["validation", "test"]
+
+
+class InfoResponse(BaseModel):
+    name: str
+    description: str
+    parts: list[Literal["A", "B"]]
+    platforms: list[Platform]
+    metrics: list[Literal["macro_f1", "mae", "accuracy", "f1"]]
+
+
+class ErrorResponse(BaseModel):
+    detail: str
+
+
+class ModelConfig(BaseModel):
+    name: str
+    C: float | None = None
+    alpha: float | None = None
+    loss: str | None = None
+
+
+class FeaturesConfig(BaseModel):
+    text: str | None = None
+    word: list[int] | None = None
+    char: list[int] | None = None
+    min_df: int | None = None
+    max_features: int | None = None
+    sublinear: bool | None = None
+    binary: bool | None = None
+    meta: list[str] | None = None
+    select_k: int | None = None
+
+
+class TrainingConfig(BaseModel):
+    model: ModelConfig | None = None
+    features: FeaturesConfig | None = None
+    imbalance: str | None = None
+    filters: list[str] | None = None
+    decoding: str | None = None
+
+
+class EvaluationSplit(BaseModel):
+    split: Split
+
+
+class ExperimentDetailResponse(BaseModel):
+    id: str
+    origin_id: str
+    platform: Platform
+    title: str
+    description: str | None
+    training_config: TrainingConfig
+    dataset_version: str | None
+    status: Literal["completed"]
+    available_splits: list[Split]

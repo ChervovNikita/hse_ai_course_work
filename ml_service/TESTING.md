@@ -1,0 +1,43 @@
+# Запуск тестов ML-сервиса
+
+## Тесты ручек без PostgreSQL
+
+Из каталога `ml_service/` установите зависимости API и тестов:
+
+```bash
+.venv/bin/python -m pip install -r service/requirements.txt
+```
+
+Затем запустите:
+
+```bash
+# Тесты одной ручки: /info или карточка эксперимента
+.venv/bin/python -m pytest service/tests/test_info.py
+.venv/bin/python -m pytest service/tests/test_experiment_detail.py
+
+# Тесты всех ручек и правил сравнения
+.venv/bin/python -m pytest
+```
+
+Это единый шаблон для тестов API через FastAPI `TestClient`. По умолчанию `pytest` не запускает Docker и не требует PostgreSQL: в тестах ручек подменяем зависимость доступа к БД. Тестовые файлы добавляем вместе с соответствующими маршрутами.
+
+Для ручной проверки `/info` из `ml_service/` запустите `.venv/bin/python -m uvicorn service.main:app --reload`. В другом терминале выполните `curl http://127.0.0.1:8000/info` или откройте Swagger: <http://127.0.0.1:8000/docs>.
+
+Для ручной проверки карточки нужна заполненная PostgreSQL (см. [инструкцию запуска](bd/README.md)). Запустите тот же локальный FastAPI и выполните:
+
+```bash
+curl 'http://127.0.0.1:8000/experiments/A1'
+curl 'http://127.0.0.1:8000/experiments/f02_word12?by=origin_id&platform=wb'
+```
+
+## Проверки с PostgreSQL
+
+Сейчас интеграционная проверка БД запускается отдельно. Из `ml_service/`:
+
+```bash
+bash bd/tests/test_init_database.sh
+```
+
+Она требует Docker Compose, поднимает временную PostgreSQL, применяет миграцию и сверяет импорт с CSV. Затем запускает `bd/tests/test_experiment_detail_postgres.py`: `TestClient` без подмены репозитория сравнивает карточки по публичному ID и `origin_id` с CSV и проверяет `404` для ID, выбранного среди отсутствующих в таблице. При завершении временная БД удаляется; постоянная БД не затрагивается.
+
+Идея общего запуска: `.venv/bin/python -m pytest --with-postgres`. Этот флаг пока не реализован; интеграционный тест запускайте через скрипт выше.
