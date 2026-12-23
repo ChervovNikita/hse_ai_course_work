@@ -1,17 +1,24 @@
 import os
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
+from hmac import compare_digest
 from pathlib import Path
 from secrets import token_urlsafe
 from typing import Annotated
 
 import jwt
 from argon2 import PasswordHasher
-from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+from argon2.exceptions import (
+    HashingError,
+    InvalidHashError,
+    VerificationError,
+    VerifyMismatchError,
+)
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, RootModel, SecretStr, ValidationError
+from pydantic import BaseModel, ConfigDict, SecretStr, ValidationError
 
+from bd.models import AccessLevel, AuthUser
 from service.schemas import LoginRequest, TokenResponse, Username
 
 TOKEN_LIFETIME = timedelta(minutes=30)
@@ -28,22 +35,11 @@ class AuthUnavailable(RuntimeError):
     """Local authentication settings are missing or invalid."""
 
 
-class AuthAccount(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-
-    password_hash: SecretStr
-    can_write_notes: bool = False
-
-
-class AuthAccounts(RootModel[dict[Username, AuthAccount]]):
-    pass
-
-
 class AccessClaims(BaseModel):
     model_config = ConfigDict(strict=True)
 
     sub: Username
-    can_write_notes: bool
+    assess: AccessLevel
 
 
 def _secret_file(variable: str) -> Path:
@@ -53,10 +49,24 @@ def _secret_file(variable: str) -> Path:
     return Path(value)
 
 
-def _load_accounts() -> dict[str, AuthAccount]:
+def registration_access(code: SecretStr | None) -> AccessLevel:
+    if code is None:
+        return "read"
     try:
-        return AuthAccounts.model_validate_json(_secret_file("ML_AUTH_USERS_FILE").read_bytes()).root
-    except (OSError, ValidationError) as error:
+        expected = _secret_file("ML_REGISTER_WRITE_CODE_FILE").read_bytes().rstrip(b"\r\n")
+    except OSError as error:
+        raise AuthUnavailable from error
+    if not 32 <= len(expected) <= 256 or any(byte <= 32 or byte >= 127 for byte in expected):
+        raise AuthUnavailable
+    if not compare_digest(code.get_secret_value().encode("utf-8"), expected):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Неверный код регистрации")
+    return "write"
+
+
+def hash_password(password: SecretStr) -> str:
+    try:
+        return PASSWORD_HASHER.hash(password.get_secret_value())
+    except HashingError as error:
         raise AuthUnavailable from error
 
 
@@ -75,11 +85,10 @@ def _dummy_hash() -> str:
     return PASSWORD_HASHER.hash(token_urlsafe(32))
 
 
-def issue_token(credentials: LoginRequest) -> TokenResponse | None:
-    account = _load_accounts().get(credentials.username)
+def issue_token(credentials: LoginRequest, account: AuthUser | None) -> TokenResponse | None:
     key = _load_signing_key()
     dummy_hash = _dummy_hash()
-    stored_hash = account.password_hash.get_secret_value() if account is not None else dummy_hash
+    stored_hash = account.password_hash if account is not None else dummy_hash
     try:
         PASSWORD_HASHER.verify(stored_hash, credentials.password.get_secret_value())
     except VerifyMismatchError:
@@ -92,8 +101,8 @@ def issue_token(credentials: LoginRequest) -> TokenResponse | None:
     now = datetime.now(timezone.utc)
     token = jwt.encode(
         {
-            "sub": credentials.username,
-            "can_write_notes": account.can_write_notes,
+            "sub": account.username,
+            "assess": account.assess,
             "iat": now,
             "exp": now + TOKEN_LIFETIME,
             "iss": TOKEN_ISSUER,
@@ -134,7 +143,7 @@ def require_user(
             algorithms=[TOKEN_ALGORITHM],
             issuer=TOKEN_ISSUER,
             audience=TOKEN_AUDIENCE,
-            options={"require": ["sub", "can_write_notes", "iss", "aud", "iat", "exp"]},
+            options={"require": ["sub", "assess", "iss", "aud", "iat", "exp"]},
         )
         return AccessClaims.model_validate(claims)
     except AuthUnavailable as error:
@@ -143,17 +152,8 @@ def require_user(
         raise _invalid_token() from error
 
 
-def require_note_writer(user: Annotated[AccessClaims, Depends(require_user)]) -> AccessClaims:
-    if not user.can_write_notes:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Нет права записывать заметки",
-        )
-    return user
-
-
 def require_experiment_writer(user: Annotated[AccessClaims, Depends(require_user)]) -> AccessClaims:
-    if not user.can_write_notes:
+    if user.assess != "write":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Нет права запускать эксперименты",

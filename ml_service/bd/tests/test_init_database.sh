@@ -148,3 +148,4 @@ PY
     bd/tests/test_compare_postgres.py
 ML_DB_TEST_PROJECT="$project" "$python" -m pytest bd/tests/test_model_availability_postgres.py
 ML_DB_TEST_PROJECT="$project" "$python" -m pytest bd/tests/test_training_postgres.py
+ML_DB_TEST_PROJECT="$project" "$python" -m pytest bd/tests/test_auth_users_postgres.py

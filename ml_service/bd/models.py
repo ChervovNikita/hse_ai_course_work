@@ -6,6 +6,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Sequence,
+    String,
     Text,
     false,
     text,
@@ -14,6 +15,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 ExperimentStatus = Literal["draft", "running", "completed", "failed", "stopped"]
+AccessLevel = Literal["read", "write"]
 
 
 class Base(DeclarativeBase):
@@ -21,6 +23,17 @@ class Base(DeclarativeBase):
 
 
 service_experiment_number = Sequence("service_experiment_number", metadata=Base.metadata)
+
+
+class AuthUser(Base):
+    __tablename__ = "auth_users"
+    __table_args__ = (
+        CheckConstraint("assess IN ('read', 'write')", name="ck_auth_users_assess"),
+    )
+
+    username: Mapped[str] = mapped_column(String(64), primary_key=True)
+    password_hash: Mapped[str] = mapped_column(Text)
+    assess: Mapped[AccessLevel] = mapped_column(Text, server_default=text("'read'"))
 
 
 class Experiment(Base):

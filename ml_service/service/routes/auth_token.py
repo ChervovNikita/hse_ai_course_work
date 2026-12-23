@@ -1,37 +1,12 @@
-from collections.abc import Callable, Coroutine
-from typing import Any
-
-from fastapi import APIRouter, HTTPException, Request, Response, status
-from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
-from fastapi.routing import APIRoute
-from starlette.exceptions import HTTPException as StarletteHTTPException
+from fastapi import APIRouter, HTTPException, Response, status
 
 from service.auth import AuthUnavailable, auth_unavailable_response, issue_token
+from service.db.auth import AuthUsersDependency
+from service.db.dependencies import DatabaseUnavailable
+from service.routes.auth_body import AuthBodyRoute
 from service.schemas import ErrorResponse, LoginRequest, TokenResponse
 
-
-class LoginRoute(APIRoute):
-    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
-        handler = super().get_route_handler()
-
-        async def handle_login(request: Request) -> Response:
-            try:
-                return await handler(request)
-            except RequestValidationError:
-                pass
-            except StarletteHTTPException as error:
-                if error.status_code != status.HTTP_400_BAD_REQUEST:
-                    raise
-            return JSONResponse(
-                status_code=422,
-                content=ErrorResponse(detail="Ожидается JSON с логином и паролем").model_dump(),
-            )
-
-        return handle_login
-
-
-router = APIRouter(tags=["Авторизация"], route_class=LoginRoute)
+router = APIRouter(tags=["Авторизация"], route_class=AuthBodyRoute)
 
 
 @router.post(
@@ -45,10 +20,10 @@ router = APIRouter(tags=["Авторизация"], route_class=LoginRoute)
         503: {"model": ErrorResponse, "description": "Авторизация временно недоступна"},
     },
 )
-def post_auth_token(credentials: LoginRequest, response: Response) -> TokenResponse:
+def post_auth_token(credentials: LoginRequest, response: Response, users: AuthUsersDependency) -> TokenResponse:
     try:
-        token = issue_token(credentials)
-    except AuthUnavailable as error:
+        token = issue_token(credentials, users.find(credentials.username))
+    except (AuthUnavailable, DatabaseUnavailable) as error:
         raise auth_unavailable_response() from error
     if token is None:
         raise HTTPException(

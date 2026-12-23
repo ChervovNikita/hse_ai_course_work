@@ -10,7 +10,7 @@ from pydantic import (
     field_validator,
 )
 
-from bd.models import ExperimentStatus
+from bd.models import AccessLevel, ExperimentStatus
 from utils.experiment_ids import PUBLIC_EXPERIMENT_ID_PATTERN
 
 Platform = Literal["wb", "amazon"]
@@ -39,6 +39,16 @@ class LoginRequest(BaseModel):
 
     username: Username
     password: Annotated[SecretStr, Field(min_length=1, max_length=256)]
+
+
+class RegisterRequest(LoginRequest):
+    password: Annotated[SecretStr, Field(min_length=12, max_length=256)]
+    code: Annotated[SecretStr, Field(min_length=1, max_length=256)] | None = None
+
+
+class RegisterResponse(BaseModel):
+    username: Username
+    assess: AccessLevel
 
 
 class TokenResponse(BaseModel):

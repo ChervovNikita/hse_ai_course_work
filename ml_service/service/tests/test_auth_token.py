@@ -1,4 +1,3 @@
-import json
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -8,11 +7,19 @@ from typing import Annotated
 
 import jwt
 import pytest
+from argon2 import PasswordHasher
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
-from bd.models import Experiment
-from service.auth import TOKEN_AUDIENCE, TOKEN_ISSUER, AccessClaims, require_note_writer
+from bd.models import AccessLevel, AuthUser, Experiment
+from service.auth import (
+    TOKEN_AUDIENCE,
+    TOKEN_ISSUER,
+    AccessClaims,
+    require_experiment_writer,
+)
+from service.db.auth import get_auth_users
+from service.db.dependencies import DatabaseUnavailable
 from service.db.repository import get_experiment_creator
 from service.main import app
 
@@ -21,36 +28,55 @@ from service.main import app
 class AuthFixture:
     password: str
     key: str
+    password_hash: str
 
 
 @pytest.fixture(scope="module")
-def auth_fixture(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path, AuthFixture]:
-    from argon2 import PasswordHasher
-
+def auth_fixture(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, AuthFixture]:
     directory = tmp_path_factory.mktemp("auth")
-    users_file = directory / "users.json"
     key_file = directory / "jwt_secret"
-    settings = AuthFixture(password=token_urlsafe(24), key=token_urlsafe(32))
-    password_hash = PasswordHasher().hash(settings.password)
-    users_file.write_text(
-        json.dumps(
-            {
-                "reader": {"password_hash": password_hash},
-                "writer": {"password_hash": password_hash, "can_write_notes": True},
-            }
-        ),
-        encoding="utf-8",
-    )
+    password = token_urlsafe(24)
+    settings = AuthFixture(password, token_urlsafe(32), PasswordHasher().hash(password))
     key_file.write_text(settings.key, encoding="utf-8")
-    return users_file, key_file, settings
+    return key_file, settings
+
+
+class InMemoryUsers:
+    def __init__(self) -> None:
+        self.users: dict[str, AuthUser] = {}
+        self.unavailable = False
+
+    def find(self, username: str) -> AuthUser | None:
+        if self.unavailable:
+            raise DatabaseUnavailable
+        return self.users.get(username)
+
+    def create(self, username: str, password_hash: str, assess: AccessLevel) -> bool:
+        if self.unavailable:
+            raise DatabaseUnavailable
+        if username in self.users:
+            return False
+        self.users[username] = AuthUser(username=username, password_hash=password_hash, assess=assess)
+        return True
+
+
+@pytest.fixture
+def auth_users() -> Iterator[InMemoryUsers]:
+    users = InMemoryUsers()
+    app.dependency_overrides[get_auth_users] = lambda: users
+    try:
+        yield users
+    finally:
+        app.dependency_overrides.pop(get_auth_users)
 
 
 @pytest.fixture
 def auth_settings(
-    monkeypatch: pytest.MonkeyPatch, auth_fixture: tuple[Path, Path, AuthFixture]
+    monkeypatch: pytest.MonkeyPatch, auth_fixture: tuple[Path, AuthFixture], auth_users: InMemoryUsers
 ) -> AuthFixture:
-    users_file, key_file, settings = auth_fixture
-    monkeypatch.setenv("ML_AUTH_USERS_FILE", str(users_file))
+    key_file, settings = auth_fixture
+    auth_users.create("reader", settings.password_hash, "read")
+    auth_users.create("writer", settings.password_hash, "write")
     monkeypatch.setenv("ML_JWT_SECRET_FILE", str(key_file))
     return settings
 
@@ -66,7 +92,7 @@ def protected_client() -> Iterator[TestClient]:
     protected_app = FastAPI()
 
     @protected_app.get("/probe")
-    def probe(user: Annotated[AccessClaims, Depends(require_note_writer)]) -> dict[str, str]:
+    def probe(user: Annotated[AccessClaims, Depends(require_experiment_writer)]) -> dict[str, str]:
         return {"username": user.sub}
 
     with TestClient(protected_app) as test_client:
@@ -138,9 +164,9 @@ def test_create_experiment_uses_verified_login(
         assert response.json()["status"] == "running"
 
 
-@pytest.mark.parametrize(("username", "can_write"), [("reader", False), ("writer", True)])
+@pytest.mark.parametrize(("username", "assess"), [("reader", "read"), ("writer", "write")])
 def test_auth_issues_signed_short_lived_token(
-    client: TestClient, auth_settings: AuthFixture, username: str, can_write: bool
+    client: TestClient, auth_settings: AuthFixture, username: str, assess: str
 ) -> None:
     response = client.post(
         "/auth/token", json={"username": username, "password": auth_settings.password}
@@ -159,7 +185,7 @@ def test_auth_issues_signed_short_lived_token(
         audience=TOKEN_AUDIENCE,
     )
     assert claims["sub"] == username
-    assert claims["can_write_notes"] is can_write
+    assert claims["assess"] == assess
     assert claims["exp"] - claims["iat"] == 1800
     assert "password" not in claims
 
@@ -185,7 +211,7 @@ def test_auth_returns_422_without_echoing_password(
 
     assert response.status_code == 422
     assert auth_settings.password not in response.text
-    assert response.json() == {"detail": "Ожидается JSON с логином и паролем"}
+    assert response.json() == {"detail": "Недопустимый JSON или поля запроса"}
 
 
 def test_auth_returns_422_for_empty_password_or_malformed_json(client: TestClient) -> None:
@@ -214,6 +240,100 @@ def test_auth_returns_405_for_get(client: TestClient) -> None:
     assert client.get("/auth/token").status_code == 405
 
 
+@pytest.mark.parametrize(("with_code", "assess", "write_status"), [(False, "read", 403), (True, "write", 201)])
+def test_registration_can_log_in_and_use_granted_rights(
+    client: TestClient,
+    auth_settings: AuthFixture,
+    auth_users: InMemoryUsers,
+    experiment_creator: ExperimentCreatorStub,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    with_code: bool,
+    assess: str,
+    write_status: int,
+) -> None:
+    code = token_urlsafe(32)
+    code_file = tmp_path / "register_code"
+    code_file.write_text(code + "\n", encoding="utf-8")
+    monkeypatch.setenv("ML_REGISTER_WRITE_CODE_FILE", str(code_file))
+    body = {"username": "new-user", "password": auth_settings.password}
+    if with_code:
+        body["code"] = code
+
+    registered = client.post("/auth/register", json=body)
+    assert registered.status_code == 201
+    assert registered.json() == {"username": "new-user", "assess": assess}
+    account = auth_users.users["new-user"]
+    assert account.password_hash.startswith("$argon2id$")
+    assert account.password_hash != auth_settings.password_hash  # fresh salt for the same password
+    assert PasswordHasher().verify(account.password_hash, auth_settings.password)
+
+    login = client.post(
+        "/auth/token", json={"username": "new-user", "password": auth_settings.password}
+    )
+    assert login.status_code == 200
+    response = client.post(
+        "/experiments",
+        headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+        json={"template_id": "A2"},
+    )
+    assert response.status_code == write_status
+    assert experiment_creator.calls == ([("A2", "new-user")] if with_code else [])
+
+
+def test_registration_rejects_bad_code_and_duplicate_without_promoting(
+    client: TestClient,
+    auth_settings: AuthFixture,
+    auth_users: InMemoryUsers,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    code = token_urlsafe(32)
+    code_file = tmp_path / "register_code"
+    code_file.write_text(code, encoding="utf-8")
+    monkeypatch.setenv("ML_REGISTER_WRITE_CODE_FILE", str(code_file))
+    body = {"username": "reader", "password": auth_settings.password}
+    wrong = token_urlsafe(32)
+
+    rejected = client.post("/auth/register", json={**body, "username": "new-user", "code": wrong})
+    assert rejected.status_code == 403
+    assert wrong not in rejected.text
+    assert "new-user" not in auth_users.users
+    duplicate = client.post("/auth/register", json={**body, "code": code})
+    assert duplicate.status_code == 409
+    assert auth_users.users["reader"].assess == "read"
+
+
+def test_registration_without_code_file_supports_only_read(
+    client: TestClient, auth_users: InMemoryUsers, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("ML_REGISTER_WRITE_CODE_FILE", raising=False)
+    body = {"username": "new-user", "password": token_urlsafe(24)}
+    response = client.post("/auth/register", json={**body, "code": token_urlsafe(32)})
+    assert response.status_code == 503
+    assert not auth_users.users
+    assert client.post("/auth/register", json=body).status_code == 201
+
+
+def test_registration_validation_does_not_echo_password_or_code(
+    client: TestClient, auth_users: InMemoryUsers
+) -> None:
+    password, code = token_urlsafe(24), token_urlsafe(32)
+    response = client.post("/auth/register", json={"password": password, "code": code, "assess": "write"})
+    assert response.status_code == 422
+    assert password not in response.text and code not in response.text
+    assert not auth_users.users
+
+
+def test_registration_and_login_return_503_when_database_unavailable(
+    client: TestClient, auth_users: InMemoryUsers
+) -> None:
+    auth_users.unavailable = True
+    body = {"username": "new-user", "password": token_urlsafe(24)}
+    assert client.post("/auth/register", json=body).status_code == 503
+    assert client.post("/auth/token", json=body).status_code == 503
+
+
 @pytest.mark.usefixtures("auth_settings")
 def test_bearer_dependency_rejects_missing_and_invalid_tokens(protected_client: TestClient) -> None:
     no_token = protected_client.get("/probe")
@@ -230,7 +350,7 @@ def test_bearer_dependency_rejects_expired_token(
     expired = jwt.encode(
         {
             "sub": "writer",
-            "can_write_notes": True,
+            "assess": "write",
             "iss": TOKEN_ISSUER,
             "aud": TOKEN_AUDIENCE,
             "iat": now - timedelta(minutes=31),

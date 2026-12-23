@@ -1,56 +1,89 @@
-# Вход и JWT
+# Регистрация, вход и JWT
 
-Для локальной разработки на `127.0.0.1` достаточно следующих шагов. При доступе по сети используйте HTTPS для входа и защищённых запросов. PostgreSQL для самой выдачи токена не нужна.
+Подготовьте PostgreSQL по [инструкции БД](bd/README.md): API использует таблицу
+`auth_users` из миграции `0006`. В ней хранятся логин, Argon2id-хеш со случайной
+солью и право `assess` (`read` или `write`). Открытых паролей в БД нет. Отдельный
+файл для соли не нужен.
 
-## Подготовить учётные записи
+## Секреты
 
-Установите зависимости по [TESTING.md](TESTING.md). Затем из `ml_service/` один раз создайте локальные файлы. Команда спрашивает пароли скрыто, сохраняет только хэши и не перезаписывает существующие файлы.
+Нужны два независимых секрета: ключ JWT и, если нужна регистрация с правом `write`,
+код приглашения. Для локальной разработки сгенерируйте их из `ml_service/` без
+вывода значений в терминал. `open("x")` не перезаписывает существующие файлы:
 
 ```bash
 .venv/bin/python - <<'PY'
-import json
 import os
-import warnings
-from getpass import GetPassWarning, getpass
 from pathlib import Path
 from secrets import token_urlsafe
-from argon2 import PasswordHasher
 
 os.umask(0o077)
 directory = Path.home() / ".config" / "hse-ml-service"
-users_file = directory / "auth_users.json"
-key_file = directory / "jwt_secret"
-if users_file.exists() or key_file.exists():
-    raise SystemExit("Файлы уже существуют. Не перезаписываю.")
 directory.mkdir(parents=True, exist_ok=True)
-hasher = PasswordHasher()
-users = {}
-for username in ("reader", "writer"):
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", GetPassWarning)
-        password = getpass(f"Пароль для {username}: ")
-    if not password or len(password) > 256:
-        raise SystemExit("Пароль должен содержать от 1 до 256 символов")
-    users[username] = {"password_hash": hasher.hash(password), "can_write_notes": username == "writer"}
-with users_file.open("x", encoding="utf-8") as file:
-    json.dump(users, file)
-with key_file.open("x", encoding="utf-8") as file:
-    file.write(token_urlsafe(32) + "\n")
+for name in ("jwt_secret", "register_write_code"):
+    path = directory / name
+    if not path.exists():
+        with path.open("x", encoding="utf-8") as file:
+            file.write(token_urlsafe(32) + "\n")
 PY
-```
-
-Укажите пути и запустите API:
-
-```bash
-export ML_AUTH_USERS_FILE="$HOME/.config/hse-ml-service/auth_users.json"
 export ML_JWT_SECRET_FILE="$HOME/.config/hse-ml-service/jwt_secret"
+export ML_REGISTER_WRITE_CODE_FILE="$HOME/.config/hse-ml-service/register_write_code"
 .venv/bin/python -m uvicorn service.main:app --app-dir .. --reload
 ```
 
-## Получить и использовать токен
+Для контейнера подключите серверные файлы вне Git как Docker secrets. Пример
+дополнения к Compose-конфигурации API:
 
-В [Swagger](http://127.0.0.1:8000/docs) откройте `POST /auth/token` и передайте JSON с `username` и `password`. Ответ содержит `access_token`, `token_type: "bearer"` и `expires_in: 1800`. Не копируйте пароль или токен в URL, логи и историю команд.
+```yaml
+services:
+  api:
+    environment:
+      ML_JWT_SECRET_FILE: /run/secrets/jwt_secret
+      ML_REGISTER_WRITE_CODE_FILE: /run/secrets/register_write_code
+    secrets:
+      - jwt_secret
+      - register_write_code
+secrets:
+  jwt_secret:
+    file: /srv/ml-service/secrets/jwt_secret
+  register_write_code:
+    file: /srv/ml-service/secrets/register_write_code
+```
 
-Когда подключим защищённую запись заметок, вставьте выданный `access_token` в **Authorize**. Клиент отправит `Authorization: Bearer <токен>`. Без действительного токена будет `401`, с токеном читателя — `403`. Публичные GET-ручки токен не требуют.
+Дайте пользователю контейнера чтение этих файлов, не делая их общедоступными.
+На прокси используйте HTTPS для запросов по сети, ограничивайте размер тела и
+частоту запросов к `/auth/register` и `/auth/token`, не логируйте тело запросов
+и заголовок `Authorization`. Не вставляйте секреты в URL или историю команд.
 
-JWT не хранится в PostgreSQL. Права фиксируются на срок действия токена; отдельного досрочного отзыва и refresh-токенов пока нет.
+## Зарегистрироваться и войти
+
+В Swagger (`/docs`) откройте `POST /auth/register`. Введите `username`,
+`password` (12–256 символов) и, если получили приглашение, `code`.
+
+| Запрос | Результат |
+|---|---|
+| Без кода | `201`, `assess=read` |
+| С правильным кодом | `201`, `assess=write` |
+| С неверным кодом | `403`, аккаунт не создаётся |
+| С кодом, но файл на сервере не настроен или недоступен | `503`, аккаунт не создаётся |
+| Логин уже занят | `409` |
+
+`POST /auth/token` принимает `username` и `password`. Вставьте `access_token`
+из ответа в **Authorize**, чтобы вызвать защищённый `POST /experiments`. Без
+действительного токена будет `401`, с `assess=read` — `403`. Публичные GET и
+`/forward` токен не требуют.
+
+Права в JWT действуют до истечения токена (30 минут); refresh и досрочный отзыв
+не реализованы. Замена кода не отзывает уже выданное право `write`.
+
+## Перенести прежние аккаунты
+
+После миграции из `ml_service/` передайте путь к доверенному старому файлу
+аккаунтов. Команда переносит Argon2id-хеши, сопоставляет `can_write_notes=true`
+с `write` и не перезаписывает существующие логины:
+
+```bash
+.venv/bin/python -m bd.import_auth_users /absolute/path/to/auth_users.json
+```
+
+После перехода старые JWT недействительны: войдите снова. Старый файл API не читает.

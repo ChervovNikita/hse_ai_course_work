@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 
+from service.routes.auth_register import router as auth_register_router
 from service.routes.auth_token import router as auth_token_router
 from service.routes.compare import router as compare_router
 from service.routes.experiment_detail import router as experiment_detail_router
@@ -17,4 +18,5 @@ app.include_router(experiment_detail_router)
 app.include_router(experiment_metrics_router)
 app.include_router(compare_router)
 app.include_router(auth_token_router)
+app.include_router(auth_register_router)
 app.include_router(forward_router)

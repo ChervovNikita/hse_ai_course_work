@@ -17,7 +17,9 @@ class DatabaseUnavailable(RuntimeError):
 
 @lru_cache(maxsize=1)
 def get_engine() -> Engine:
-    return create_engine(database_url(), pool_pre_ping=True, connect_args={"connect_timeout": 3})
+    return create_engine(
+        database_url(), pool_pre_ping=True, hide_parameters=True, connect_args={"connect_timeout": 3}
+    )
 
 
 @contextmanager
