@@ -1,0 +1,10 @@
+services:
+  api:
+    environment:
+      ML_REGISTER_WRITE_CODE_FILE: /run/secrets/register_write_code
+    secrets:
+      - register_write_code
+
+secrets:
+  register_write_code:
+    file: ${ML_REGISTER_WRITE_CODE_FILE:-${HOME}/.config/hse-ml-service/register_write_code}

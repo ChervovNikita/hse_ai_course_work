@@ -1,0 +1,23 @@
+# Allow only the runtime sources. In particular, never send data, model weights,
+# host virtualenvs, local configuration or the repository history to the builder.
+**
+!ml_service/
+!ml_service/bd/
+!ml_service/bd/**
+!ml_service/service/
+!ml_service/service/**
+!ml_service/utils/
+!ml_service/utils/**
+!ml_service/Dockerfile
+!experiments/
+!experiments/part_a/
+!experiments/part_a/common.py
+!experiments/part_a/results.csv
+!ml/
+!ml/prepare_splits.py
+**/__pycache__/
+**/*.py[cod]
+**/tests/
+**/.env*
+**/.venv/
+**/.pytest_cache/

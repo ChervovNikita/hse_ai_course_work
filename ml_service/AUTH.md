@@ -31,24 +31,9 @@ export ML_REGISTER_WRITE_CODE_FILE="$HOME/.config/hse-ml-service/register_write_
 .venv/bin/python -m uvicorn service.main:app --app-dir .. --reload
 ```
 
-Для контейнера подключите серверные файлы вне Git как Docker secrets. Пример
-дополнения к Compose-конфигурации API:
-
-```yaml
-services:
-  api:
-    environment:
-      ML_JWT_SECRET_FILE: /run/secrets/jwt_secret
-      ML_REGISTER_WRITE_CODE_FILE: /run/secrets/register_write_code
-    secrets:
-      - jwt_secret
-      - register_write_code
-secrets:
-  jwt_secret:
-    file: /srv/ml-service/secrets/jwt_secret
-  register_write_code:
-    file: /srv/ml-service/secrets/register_write_code
-```
+Для контейнера используйте Compose из [README.md](README.md). Базовая конфигурация
+подключает ключ JWT. Дополнение `compose.write.yaml` подключает код `write`.
+Оба файла остаются за пределами репозитория и передаются как Docker secrets.
 
 Дайте пользователю контейнера чтение этих файлов, не делая их общедоступными.
 На прокси используйте HTTPS для запросов по сети, ограничивайте размер тела и
