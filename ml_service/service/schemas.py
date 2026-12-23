@@ -1,6 +1,13 @@
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, JsonValue
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    SecretStr,
+    StringConstraints,
+)
 
 from bd.models import ExperimentStatus
 
@@ -20,6 +27,22 @@ class InfoResponse(BaseModel):
 
 class ErrorResponse(BaseModel):
     detail: str
+
+
+Username = Annotated[str, StringConstraints(min_length=1, max_length=64, strip_whitespace=True)]
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    username: Username
+    password: Annotated[SecretStr, Field(min_length=1, max_length=256)]
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"]
+    expires_in: int
 
 
 class HealthReadyResponse(BaseModel):
