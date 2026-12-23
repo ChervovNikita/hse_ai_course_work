@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE_CSV = ROOT / "experiments" / "part_a" / "results.csv"
-OUTPUT_DIR = ROOT / "ml_service" / "artifacts" / "part_a"
+OUTPUT_DIR = ROOT / "ml_service" / "models" / "part_a"
 CATALOG_SIZE = 140
 DEFAULT_ID = "A2"
 METRIC_NAMES = ("macro_f1", "mae", "accuracy", *(f"f1_{i}" for i in range(1, 6)))
