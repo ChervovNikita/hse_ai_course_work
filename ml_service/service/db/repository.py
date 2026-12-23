@@ -1,10 +1,12 @@
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from functools import partial
 from typing import Annotated, Literal, Protocol
 
 from fastapi import Depends
-from sqlalchemy import Select, select
-from sqlalchemy.exc import DBAPIError, OperationalError, SQLAlchemyError
+from sqlalchemy import Select, func, select
+from sqlalchemy.exc import DBAPIError, OperationalError, SQLAlchemyError, TimeoutError
+from sqlalchemy.orm import Session
 
 from bd.models import Experiment
 from service.db.dependencies import DatabaseUnavailable, SessionFactory, get_session_factory
@@ -18,6 +20,12 @@ class ExperimentReader(Protocol):
     def find_by_id(self, experiment_id: str) -> Experiment | None: ...
 
     def find_by_origin(self, origin_id: str, platform: Platform) -> list[Experiment]: ...
+
+
+class ExperimentLister(Protocol):
+    def list_experiments(
+        self, platform: Platform | None, limit: int, offset: int
+    ) -> tuple[int, list[Experiment]]: ...
 
 
 class ExperimentRepository:
@@ -35,16 +43,44 @@ class ExperimentRepository:
             .limit(2)
         )
 
+    def list_experiments(
+        self, platform: Platform | None, limit: int, offset: int
+    ) -> tuple[int, list[Experiment]]:
+        count_query = select(func.count()).select_from(Experiment)
+        page_query = select(Experiment)
+        if platform is not None:
+            platform_filter = Experiment.platform == platform
+            count_query = count_query.where(platform_filter)
+            page_query = page_query.where(platform_filter)
+
+        with self._catalog_session() as session:
+            total = session.scalar(count_query) or 0
+            if offset >= total:
+                return total, []
+            page_query = (
+                page_query.order_by(func.length(Experiment.id), Experiment.id)
+                .offset(offset)
+                .limit(limit)
+            )
+            return total, list(session.scalars(page_query))
+
     def _find(self, query: Select[tuple[Experiment]]) -> list[Experiment]:
+        with self._catalog_session() as session:
+            return list(session.scalars(query))
+
+    @contextmanager
+    def _catalog_session(self) -> Iterator[Session]:
         try:
             with self._session_factory() as session:
-                return list(session.scalars(query))
+                yield session
+        except TimeoutError as error:
+            raise DatabaseUnavailable from error
         except DBAPIError as error:
             sqlstate = getattr(error.orig, "sqlstate", None)
             if (
                 isinstance(error, OperationalError)
                 or error.connection_invalidated
-                or sqlstate in {"42P01", "42703"}
+                or sqlstate in {"42P01", "42703", "42501"}
             ):
                 raise DatabaseUnavailable from error
             raise
@@ -53,6 +89,12 @@ class ExperimentRepository:
 def get_experiment_reader(
     session_factory: Annotated[SessionFactory, Depends(get_session_factory)],
 ) -> ExperimentReader:
+    return ExperimentRepository(session_factory)
+
+
+def get_experiment_lister(
+    session_factory: Annotated[SessionFactory, Depends(get_session_factory)],
+) -> ExperimentLister:
     return ExperimentRepository(session_factory)
 
 

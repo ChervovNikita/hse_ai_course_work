@@ -58,26 +58,27 @@ from itertools import islice
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
-from bd.import_experiments import SOURCE_CSV
+from bd.import_experiments import SOURCE_CSV, load_experiments
 from bd.models import Experiment
 from bd.settings import database_url
 
 engine = create_engine(database_url())
+expected_ids = {experiment["id"] for experiment in load_experiments(SOURCE_CSV)}
 with Session(engine) as session:
-    count = session.scalar(select(func.count()).select_from(Experiment))
-    if count != 140:
-        raise SystemExit(f"Expected 140 experiments, found {count}")
-    completed = session.scalar(
-        select(func.count()).select_from(Experiment).where(Experiment.status == "completed")
-    )
-    if completed != count:
-        raise SystemExit(f"Expected all {count} imported experiments to be completed, found {completed}")
+    stored = dict(session.execute(select(Experiment.id, Experiment.status)).all())
+    missing = expected_ids - stored.keys()
+    if not expected_ids or missing:
+        raise SystemExit(f"Expected {len(expected_ids)} CSV experiments; missing {len(missing)}")
+    if any(stored[experiment_id] != "completed" for experiment_id in expected_ids):
+        raise SystemExit("Expected all imported CSV experiments to be completed")
 
-    sample = session.scalars(select(Experiment).order_by(func.random()).limit(1)).one()
-    prefix, number = sample.id[:1], sample.id[1:]
-    if prefix != "A" or not number.isdecimal() or not 1 <= int(number) <= 140:
-        raise SystemExit(f"Unexpected experiment ID: {sample.id}")
-    index = int(number) - 1
+    sample = session.scalars(
+        select(Experiment)
+        .where(Experiment.id.in_(expected_ids))
+        .order_by(func.random())
+        .limit(1)
+    ).one()
+    index = int(sample.id[1:]) - 1
     with SOURCE_CSV.open(encoding="utf-8", newline="") as stream:
         source = next(islice(csv.DictReader(stream), index, index + 1))
 
@@ -119,7 +120,8 @@ with Session(engine) as session:
     actual_metrics = {(metric["name"], metric.get("class_label")): metric["value"] for metric in metrics}
     if not metrics or len(metrics) != len(expected_metrics) or actual_metrics != expected_metrics:
         raise SystemExit(f"{sample.id}: metrics are missing or differ from the CSV")
-    print(f"OK: {count} experiments; random row {sample.id} ({sample.origin_id}) matches the CSV.")
+    print(f"OK: {len(stored)} rows in PostgreSQL; all {len(expected_ids)} CSV experiments present.")
+    print(f"Random imported row {sample.id} ({sample.origin_id}) matches the CSV.")
 PY
 
-"$python" -m pytest bd/tests/test_experiment_detail_postgres.py
+"$python" -m pytest bd/tests/test_experiment_detail_postgres.py bd/tests/test_experiments_postgres.py

@@ -61,7 +61,19 @@ class EvaluationSplit(BaseModel):
     split: Split
 
 
-class ExperimentDetailResponse(BaseModel):
+class MetricResponse(BaseModel):
+    name: str
+    value: float
+    class_label: int | None = None
+
+
+class EvaluationResponse(EvaluationSplit):
+    trained_on: Literal["fit", "train"] | None = None
+    split_id: str | None = None
+    metrics: list[MetricResponse]
+
+
+class ExperimentResponse(BaseModel):
     id: str
     origin_id: str
     platform: Platform
@@ -70,4 +82,18 @@ class ExperimentDetailResponse(BaseModel):
     training_config: TrainingConfig
     dataset_version: str | None
     status: ExperimentStatus
+
+
+class ExperimentDetailResponse(ExperimentResponse):
     available_splits: list[Split]
+
+
+class ExperimentListItem(ExperimentResponse):
+    evaluations: list[EvaluationResponse]
+
+
+class ExperimentListResponse(BaseModel):
+    items: list[ExperimentListItem]
+    total: int
+    limit: int
+    offset: int
