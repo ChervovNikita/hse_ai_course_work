@@ -18,6 +18,7 @@ def _experiment_fields(experiment: Experiment) -> dict[str, object]:
         "training_config": experiment.training_config,
         "dataset_version": experiment.training_config.get("dataset_version"),
         "status": experiment.status,
+        "optional_parameters": experiment.optional_parameters,
     }
 
 

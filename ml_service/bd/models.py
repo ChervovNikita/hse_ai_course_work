@@ -27,6 +27,11 @@ class Experiment(Base):
             "jsonb_typeof(evaluations) = 'array'",
             name="ck_experiments_evaluations_array",
         ),
+        CheckConstraint(
+            "optional_parameters IS NULL OR (jsonb_typeof(optional_parameters) = 'object' "
+            """AND NOT jsonb_path_exists(optional_parameters, '$.* ? (@.type() != "string")'))""",
+            name="ck_experiments_optional_parameters",
+        ),
         Index("ix_experiments_platform_id", "platform", "id"),
     )
 
@@ -40,3 +45,4 @@ class Experiment(Base):
         JSONB, server_default=text("'[]'::jsonb")
     )
     status: Mapped[ExperimentStatus] = mapped_column(Text, server_default=text("'completed'"))
+    optional_parameters: Mapped[dict[str, str] | None] = mapped_column(JSONB(none_as_null=True))

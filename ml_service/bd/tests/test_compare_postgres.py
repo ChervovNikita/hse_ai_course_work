@@ -27,6 +27,7 @@ def test_compare_returns_full_postgres_rows_and_selected_differences() -> None:
         assert body[key]["id"] == stored.id
         assert body[key]["origin_id"] == stored.origin_id
         assert body[key]["status"] == stored.status
+        assert body[key]["optional_parameters"] == stored.optional_parameters
         assert body[key]["evaluations"] == stored.evaluations
     diff_paths = {row["path"] for row in body["differences"]}
     assert "id" in diff_paths

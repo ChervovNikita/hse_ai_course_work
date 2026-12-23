@@ -71,6 +71,13 @@ with Session(engine) as session:
         raise SystemExit(f"Expected {len(expected_ids)} CSV experiments; missing {len(missing)}")
     if any(stored[experiment_id] != "completed" for experiment_id in expected_ids):
         raise SystemExit("Expected all imported CSV experiments to be completed")
+    configured = session.scalars(
+        select(Experiment.id)
+        .where(Experiment.id.in_(expected_ids), Experiment.optional_parameters.is_not(None))
+        .limit(1)
+    ).first()
+    if configured is not None:
+        raise SystemExit("Expected SQL NULL in optional_parameters for imported CSV experiments")
 
     sample = session.scalars(
         select(Experiment)

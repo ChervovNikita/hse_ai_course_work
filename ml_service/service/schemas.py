@@ -106,6 +106,7 @@ class ExperimentResponse(BaseModel):
     training_config: TrainingConfig
     dataset_version: str | None
     status: ExperimentStatus
+    optional_parameters: dict[str, str] | None
 
 
 class ExperimentDetailResponse(ExperimentResponse):

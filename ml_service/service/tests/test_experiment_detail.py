@@ -69,6 +69,7 @@ def test_detail_returns_json_for_public_id(client: TestClient) -> None:
         "training_config": {"model": {"name": "logreg", "C": 2.0}},
         "dataset_version": None,
         "status": "completed",
+        "optional_parameters": None,
         "available_splits": ["validation"],
     }
 
@@ -95,6 +96,15 @@ def test_detail_returns_saved_status(client: TestClient, reader: InMemoryReader)
 
     assert response.status_code == 200
     assert response.json()["status"] == "stopped"
+
+
+def test_detail_returns_optional_parameters(client: TestClient, reader: InMemoryReader) -> None:
+    reader.experiments[0].optional_parameters = {"category": "Категория товара"}
+
+    response = client.get("/experiments/A1")
+
+    assert response.status_code == 200
+    assert response.json()["optional_parameters"] == {"category": "Категория товара"}
 
 
 def test_detail_returns_404_for_missing_public_id(client: TestClient) -> None:

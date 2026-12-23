@@ -68,6 +68,7 @@ def test_experiments_returns_all_fields_and_default_page(
     client: TestClient, lister: InMemoryLister
 ) -> None:
     lister.experiments[0].status = "failed"
+    lister.experiments[0].optional_parameters = {"has_title": "Есть ли заголовок"}
     response = client.get("/experiments", params={"extra": ""})
 
     assert response.status_code == 200
@@ -91,7 +92,9 @@ def test_experiments_returns_all_fields_and_default_page(
         ],
         "dataset_version": None,
         "status": "failed",
+        "optional_parameters": {"has_title": "Есть ли заголовок"},
     }
+    assert body["items"][1]["optional_parameters"] is None
 
 
 def test_experiments_filters_before_pagination(client: TestClient) -> None:
