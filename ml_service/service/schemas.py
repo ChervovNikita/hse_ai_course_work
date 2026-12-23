@@ -4,6 +4,7 @@ from pydantic import BaseModel
 
 Platform = Literal["wb", "amazon"]
 Split = Literal["validation", "test"]
+HealthFailure = Literal["database_unavailable", "schema_not_ready"]
 
 
 class InfoResponse(BaseModel):
@@ -16,6 +17,15 @@ class InfoResponse(BaseModel):
 
 class ErrorResponse(BaseModel):
     detail: str
+
+
+class HealthReadyResponse(BaseModel):
+    status: Literal["ready"]
+
+
+class HealthNotReadyResponse(BaseModel):
+    status: Literal["not_ready"]
+    reason: HealthFailure
 
 
 class ModelConfig(BaseModel):

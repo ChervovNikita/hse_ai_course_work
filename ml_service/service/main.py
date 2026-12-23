@@ -1,8 +1,10 @@
 from fastapi import FastAPI
 
 from service.routes.experiment_detail import router as experiment_detail_router
+from service.routes.health import router as health_router
 from service.routes.info import router as info_router
 
 app = FastAPI(title="Каталог экспериментов")
 app.include_router(info_router)
+app.include_router(health_router)
 app.include_router(experiment_detail_router)

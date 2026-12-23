@@ -45,7 +45,9 @@ if [[ ! "$address" =~ ^127\.0\.0\.1:([1-9][0-9]*)$ ]]; then
 fi
 export POSTGRES_PORT="${BASH_REMATCH[1]}"
 
+POSTGRES_HEALTH_STAGE=before_migration "$python" -m pytest bd/tests/test_health_postgres.py
 "$python" -m alembic -c bd/alembic.ini upgrade head
+POSTGRES_HEALTH_STAGE=after_migration "$python" -m pytest bd/tests/test_health_postgres.py
 "$python" -m bd.import_experiments
 
 "$python" - <<'PY'
