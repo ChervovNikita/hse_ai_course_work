@@ -11,6 +11,7 @@ from pydantic import (
 )
 
 from bd.models import ExperimentStatus
+from utils.experiment_ids import PUBLIC_EXPERIMENT_ID_PATTERN
 
 Platform = Literal["wb", "amazon"]
 Split = Literal["train", "validation", "test"]
@@ -109,6 +110,7 @@ class ExperimentResponse(BaseModel):
     status: ExperimentStatus
     optional_parameters: dict[str, str] | None
     is_model_available: bool
+    author: str | None
 
 
 class ExperimentDetailResponse(ExperimentResponse):
@@ -124,6 +126,12 @@ class ExperimentListResponse(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class CreateExperimentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    template_id: Annotated[str, StringConstraints(pattern=PUBLIC_EXPERIMENT_ID_PATTERN)]
 
 
 class ExperimentMetricsResponse(BaseModel):
@@ -155,7 +163,7 @@ class ExperimentComparisonResponse(BaseModel):
 class ForwardRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    experiment_id: Annotated[str, StringConstraints(pattern=r"^[AB][1-9][0-9]*$")]
+    experiment_id: Annotated[str, StringConstraints(pattern=PUBLIC_EXPERIMENT_ID_PATTERN)]
     text: Annotated[str, Field(min_length=1, max_length=10_000)]
     optional_parameters: dict[str, JsonValue] = Field(default_factory=dict)
 

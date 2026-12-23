@@ -8,6 +8,7 @@ from bd.models import Experiment
 from service.db.dependencies import DatabaseUnavailable
 from service.db.repository import ExperimentReader, get_experiment_reader
 from service.schemas import ErrorResponse, Platform
+from utils.experiment_ids import PUBLIC_EXPERIMENT_ID_PATTERN
 
 LookupMode = Literal["id", "origin_id"]
 ExperimentIdPath = Annotated[str, Path(description="Публичный ID или исходный идентификатор записи")]
@@ -19,7 +20,7 @@ LOOKUP_RESPONSES: dict[int | str, dict[str, object]] = {
     409: {"model": ErrorResponse, "description": "Исходный идентификатор неоднозначен"},
     503: {"model": ErrorResponse, "description": "Каталог временно недоступен"},
 }
-PUBLIC_ID_PATTERN = re.compile(r"A[1-9][0-9]*")
+PUBLIC_ID_PATTERN = re.compile(PUBLIC_EXPERIMENT_ID_PATTERN)
 
 
 def _invalid_request(location: tuple[str, str], message: str, value: str | None) -> NoReturn:
@@ -32,7 +33,7 @@ def find_experiment(
     reader: ExperimentReader, key: str, by: LookupMode, platform: Platform | None
 ) -> Experiment:
     if by == "id" and not PUBLIC_ID_PATTERN.fullmatch(key):
-        _invalid_request(("path", "id"), "Ожидается A и положительный номер без ведущих нулей", key)
+        _invalid_request(("path", "id"), "Ожидается публичный ID, например A2 или SERVICE1", key)
     if by == "origin_id":
         if not key.strip() or key != key.strip():
             _invalid_request(

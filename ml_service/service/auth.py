@@ -150,3 +150,12 @@ def require_note_writer(user: Annotated[AccessClaims, Depends(require_user)]) ->
             detail="Нет права записывать заметки",
         )
     return user
+
+
+def require_experiment_writer(user: Annotated[AccessClaims, Depends(require_user)]) -> AccessClaims:
+    if not user.can_write_notes:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Нет права запускать эксперименты",
+        )
+    return user

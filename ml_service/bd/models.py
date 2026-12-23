@@ -1,6 +1,15 @@
 from typing import Literal
 
-from sqlalchemy import Boolean, CheckConstraint, Index, Text, false, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    Sequence,
+    Text,
+    false,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -9,6 +18,9 @@ ExperimentStatus = Literal["draft", "running", "completed", "failed", "stopped"]
 
 class Base(DeclarativeBase):
     pass
+
+
+service_experiment_number = Sequence("service_experiment_number", metadata=Base.metadata)
 
 
 class Experiment(Base):
@@ -47,3 +59,12 @@ class Experiment(Base):
     status: Mapped[ExperimentStatus] = mapped_column(Text, server_default=text("'completed'"))
     optional_parameters: Mapped[dict[str, str] | None] = mapped_column(JSONB(none_as_null=True))
     is_model_available: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    author: Mapped[str | None] = mapped_column(Text)
+
+
+class ExperimentTrainingJob(Base):
+    __tablename__ = "experiment_training_jobs"
+
+    experiment_id: Mapped[str] = mapped_column(ForeignKey("experiments.id"), primary_key=True)
+    template_id: Mapped[str] = mapped_column(ForeignKey("experiments.id"))
+    finished: Mapped[bool] = mapped_column(Boolean, server_default=false())

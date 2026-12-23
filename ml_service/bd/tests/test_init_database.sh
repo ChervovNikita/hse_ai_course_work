@@ -85,6 +85,9 @@ with Session(engine) as session:
     ).first()
     if available is not None:
         raise SystemExit("Expected newly imported experiments to have is_model_available=false")
+    authors = dict(session.execute(select(Experiment.id, Experiment.author)).all())
+    if any(authors[experiment_id] != "chervovn04" for experiment_id in expected_ids):
+        raise SystemExit("Expected author=chervovn04 for all 140 Part A rows")
 
     sample = session.scalars(
         select(Experiment)
@@ -144,3 +147,4 @@ PY
     bd/tests/test_experiment_metrics_postgres.py \
     bd/tests/test_compare_postgres.py
 ML_DB_TEST_PROJECT="$project" "$python" -m pytest bd/tests/test_model_availability_postgres.py
+ML_DB_TEST_PROJECT="$project" "$python" -m pytest bd/tests/test_training_postgres.py

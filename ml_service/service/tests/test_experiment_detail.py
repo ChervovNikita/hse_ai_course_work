@@ -72,6 +72,7 @@ def test_detail_returns_json_for_public_id(client: TestClient) -> None:
         "status": "completed",
         "optional_parameters": None,
         "is_model_available": False,
+        "author": None,
         "available_splits": ["validation"],
     }
 

@@ -20,6 +20,7 @@ def _experiment_fields(experiment: Experiment) -> dict[str, object]:
         "status": experiment.status,
         "optional_parameters": experiment.optional_parameters,
         "is_model_available": experiment.is_model_available,
+        "author": experiment.author,
     }
 
 

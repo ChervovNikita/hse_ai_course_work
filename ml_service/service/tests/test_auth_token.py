@@ -11,7 +11,9 @@ import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 
+from bd.models import Experiment
 from service.auth import TOKEN_AUDIENCE, TOKEN_ISSUER, AccessClaims, require_note_writer
+from service.db.repository import get_experiment_creator
 from service.main import app
 
 
@@ -69,6 +71,71 @@ def protected_client() -> Iterator[TestClient]:
 
     with TestClient(protected_app) as test_client:
         yield test_client
+
+
+class ExperimentCreatorStub:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str]] = []
+
+    def create(self, template_id: str, author: str) -> Experiment | None:
+        self.calls.append((template_id, author))
+        if template_id != "A2":
+            return None
+        return Experiment(
+            id="SERVICE1",
+            origin_id="SERVICE1",
+            platform="wb",
+            title="f02_word12",
+            training_config={},
+            evaluations=[],
+            status="running",
+            is_model_available=False,
+            author=author,
+        )
+
+
+@pytest.fixture
+def experiment_creator() -> Iterator[ExperimentCreatorStub]:
+    creator = ExperimentCreatorStub()
+    app.dependency_overrides[get_experiment_creator] = lambda: creator
+    try:
+        yield creator
+    finally:
+        app.dependency_overrides.pop(get_experiment_creator)
+
+
+@pytest.mark.parametrize(
+    ("username", "body", "expected", "called"),
+    [
+        (None, {"template_id": "A2"}, 401, False),
+        ("reader", {"template_id": "A2"}, 403, False),
+        ("writer", {"template_id": "A2", "author": "other"}, 422, False),
+        ("writer", {"template_id": "A02"}, 422, False),
+        ("writer", {"template_id": "A999"}, 404, True),
+        ("writer", {"template_id": "A2"}, 201, True),
+    ],
+)
+def test_create_experiment_uses_verified_login(
+    client: TestClient,
+    auth_settings: AuthFixture,
+    experiment_creator: ExperimentCreatorStub,
+    username: str | None,
+    body: dict[str, str],
+    expected: int,
+    called: bool,
+) -> None:
+    headers: dict[str, str] = {}
+    if username is not None:
+        login = client.post("/auth/token", json={"username": username, "password": auth_settings.password})
+        assert login.status_code == 200
+        headers["Authorization"] = f"Bearer {login.json()['access_token']}"
+    response = client.post("/experiments", json=body, headers=headers)
+    assert response.status_code == expected
+    assert experiment_creator.calls == ([(body["template_id"], "writer")] if called else [])
+    if expected == 201:
+        assert response.headers["Location"] == "/experiments/SERVICE1"
+        assert response.json()["author"] == "writer"
+        assert response.json()["status"] == "running"
 
 
 @pytest.mark.parametrize(("username", "can_write"), [("reader", False), ("writer", True)])

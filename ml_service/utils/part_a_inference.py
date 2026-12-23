@@ -1,4 +1,3 @@
-import re
 import warnings
 from collections.abc import Mapping
 from functools import lru_cache
@@ -7,7 +6,8 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
-PUBLIC_PART_A_ID = re.compile(r"A[1-9][0-9]*")
+from .experiment_ids import PART_A_ARTIFACT_ID
+
 DEFAULT_MODEL_DIR = Path(__file__).resolve().parents[1] / "models"
 
 
@@ -54,7 +54,7 @@ def _validate_versions(saved: dict[str, str]) -> None:
 def load_part_a_artifact(
     model_dir: Path, experiment_id: str, origin_id: str, platform: str
 ) -> dict[str, Any]:
-    if not PUBLIC_PART_A_ID.fullmatch(experiment_id):
+    if not PART_A_ARTIFACT_ID.fullmatch(experiment_id):
         raise ArtifactUnavailable
     try:
         directory = (model_dir / "part_a").resolve()

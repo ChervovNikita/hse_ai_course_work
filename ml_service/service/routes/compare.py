@@ -6,13 +6,13 @@ from service.catalog import build_experiment_list_item
 from service.comparison import compare_experiments
 from service.db.dependencies import DatabaseUnavailable
 from service.routes.experiment_lookup import (
-    PUBLIC_ID_PATTERN,
     ExperimentReaderDependency,
 )
 from service.schemas import ErrorResponse, ExperimentComparisonResponse, SplitFilter
+from utils.experiment_ids import PUBLIC_EXPERIMENT_ID_PATTERN
 
 router = APIRouter(tags=["Эксперименты"])
-PublicExperimentId = Annotated[str, Query(pattern=f"^{PUBLIC_ID_PATTERN.pattern}$")]
+PublicExperimentId = Annotated[str, Query(pattern=PUBLIC_EXPERIMENT_ID_PATTERN)]
 
 
 @router.get(

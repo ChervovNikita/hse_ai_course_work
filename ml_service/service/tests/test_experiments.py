@@ -96,6 +96,7 @@ def test_experiments_returns_all_fields_and_default_page(
         "status": "failed",
         "optional_parameters": {"has_title": "Есть ли заголовок"},
         "is_model_available": True,
+        "author": None,
     }
     assert body["items"][1]["optional_parameters"] is None
     assert body["items"][1]["is_model_available"] is False
@@ -149,5 +150,5 @@ def test_experiments_returns_503_when_database_is_unavailable(
     assert response.json()["detail"] == "База данных каталога недоступна или её схема не готова"
 
 
-def test_experiments_returns_405_for_post(client: TestClient) -> None:
-    assert client.post("/experiments").status_code == 405
+def test_experiments_returns_405_for_delete(client: TestClient) -> None:
+    assert client.delete("/experiments").status_code == 405

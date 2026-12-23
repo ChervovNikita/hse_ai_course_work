@@ -22,6 +22,7 @@ from service.schemas import (
     ForwardValidationIssue,
     ForwardValidationResponse,
 )
+from utils.experiment_ids import PART_A_ARTIFACT_ID
 from utils.part_a_inference import (
     ArtifactInputError,
     ArtifactUnavailable,
@@ -89,7 +90,7 @@ def post_forward(
         ) from error
     if experiment is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Эксперимент не найден")
-    if not experiment.is_model_available or not experiment.id.startswith("A"):
+    if not experiment.is_model_available or not PART_A_ARTIFACT_ID.fullmatch(experiment.id):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Для эксперимента нет подключённой модели предсказания",

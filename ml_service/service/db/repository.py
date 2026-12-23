@@ -8,6 +8,7 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.exc import DBAPIError, OperationalError, SQLAlchemyError, TimeoutError
 from sqlalchemy.orm import Session
 
+from bd.experiment_training import create_experiment
 from bd.models import Experiment
 from service.db.dependencies import (
     DatabaseUnavailable,
@@ -32,6 +33,10 @@ class ExperimentLister(Protocol):
     ) -> tuple[int, list[Experiment]]: ...
 
 
+class ExperimentCreator(Protocol):
+    def create(self, template_id: str, author: str) -> Experiment | None: ...
+
+
 class ExperimentRepository:
     def __init__(self, session_factory: SessionFactory) -> None:
         self._session_factory = session_factory
@@ -39,6 +44,14 @@ class ExperimentRepository:
     def find_by_id(self, experiment_id: str) -> Experiment | None:
         rows = self._find(select(Experiment).where(Experiment.id == experiment_id))
         return rows[0] if rows else None
+
+    def create(self, template_id: str, author: str) -> Experiment | None:
+        with self._catalog_session() as session, session.begin():
+            experiment = create_experiment(session, template_id, author)
+            if experiment is not None:
+                session.flush()
+                session.expunge(experiment)
+            return experiment
 
     def find_by_origin(self, origin_id: str, platform: Platform) -> list[Experiment]:
         return self._find(
@@ -99,6 +112,12 @@ def get_experiment_reader(
 def get_experiment_lister(
     session_factory: Annotated[SessionFactory, Depends(get_session_factory)],
 ) -> ExperimentLister:
+    return ExperimentRepository(session_factory)
+
+
+def get_experiment_creator(
+    session_factory: Annotated[SessionFactory, Depends(get_session_factory)],
+) -> ExperimentCreator:
     return ExperimentRepository(session_factory)
 
 

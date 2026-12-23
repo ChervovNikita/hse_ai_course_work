@@ -111,18 +111,22 @@ def _update_model_availability(config: ExperimentConfig, artifact: Path) -> None
         ) from error
 
 
-def export(configs: list[ExperimentConfig], output_dir: Path, *, overwrite: bool) -> None:
+def export(
+    configs: list[ExperimentConfig], output_dir: Path, *, overwrite: bool, publish: bool = True
+) -> dict[str, dict[str, float]]:
+    metrics: dict[str, dict[str, float]] = {}
     groups: dict[str, dict[str, list[ExperimentConfig]]] = defaultdict(lambda: defaultdict(list))
     for config in configs:
         output = output_dir / f"{config.id}.joblib"
         if output.exists() and not overwrite:
             print(f"{config.id}: artifact already exists; skip training", flush=True)
-            _update_model_availability(config, output)
+            if publish:
+                _update_model_availability(config, output)
             continue
         features_key = json.dumps(config.features, sort_keys=True)
         groups[config.platform][features_key].append(config)
     if not groups:
-        return
+        return metrics
 
     import joblib
     import numpy as np
@@ -146,7 +150,7 @@ def export(configs: list[ExperimentConfig], output_dir: Path, *, overwrite: bool
             print(f"{platform}: fitting features for {', '.join(config.id for config in group)}", flush=True)
             x_fit, x_val, feature_artifact = common.fit_feature_artifact(data, spec)
             for config in group:
-                _export_one(
+                metrics[config.id] = _export_one(
                     config,
                     output_dir,
                     data,
@@ -161,9 +165,11 @@ def export(configs: list[ExperimentConfig], output_dir: Path, *, overwrite: bool
                     np,
                     common,
                 )
-                _update_model_availability(config, output_dir / f"{config.id}.joblib")
+                if publish:
+                    _update_model_availability(config, output_dir / f"{config.id}.joblib")
             del x_fit, x_val, feature_artifact
         del data
+    return metrics
 
 
 def _export_one(
@@ -179,7 +185,7 @@ def _export_one(
         model, training_config, x_fit[rows], data.y_fit[rows], weights, data.groups_fit[rows]
     )
     predictions = common.predict_fitted(model, decoder, x_val)
-    observed = common.metrics(data.y_val, predictions)
+    observed = {name: float(value) for name, value in common.metrics(data.y_val, predictions).items()}
     artifact = {
         "format_version": 1,
         "experiment_id": config.id,
@@ -215,12 +221,16 @@ def _export_one(
 
     print(f"{config.id}: saved {output} (prediction round-trip OK)", flush=True)
     for metric in ("macro_f1", "mae"):
+        if metric not in config.published_metrics:
+            print(f"{metric}: validation={observed[metric]:.6f}", flush=True)
+            continue
         published = config.published_metrics[metric]
         print(
             f"{metric}: validation={observed[metric]:.6f}, CSV={published:.6f}, "
             f"delta={observed[metric] - published:+.6f}",
             flush=True,
         )
+    return observed
 
 
 def main(argv: Sequence[str] | None = None) -> None:

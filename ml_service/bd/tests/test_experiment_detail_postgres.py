@@ -49,6 +49,7 @@ def test_experiment_detail_matches_csv_by_id_and_origin_id(client: TestClient) -
         "status": "completed",
         "optional_parameters": None,
         "is_model_available": False,
+        "author": "chervovn04",
         "available_splits": ["validation"],
     }
     assert by_id.json() == by_origin.json() == expected
