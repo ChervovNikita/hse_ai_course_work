@@ -1,6 +1,6 @@
 -r ../bd/requirements.txt
 fastapi>=0.115,<1
-httpx>=0.28,<1
+httpx2>=2.0,<3
 mypy>=1.13,<3
 pydantic>=2.10,<3
 pytest>=8.3,<10
