@@ -28,6 +28,7 @@ from utils.part_a_inference import (
     ArtifactUnavailable,
     PredictionFailed,
 )
+from utils.part_b_inference import PART_B_ID
 
 
 class ForwardRoute(APIRoute):
@@ -90,7 +91,9 @@ def post_forward(
         ) from error
     if experiment is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Эксперимент не найден")
-    if not experiment.is_model_available or not PART_A_ARTIFACT_ID.fullmatch(experiment.id):
+    if not experiment.is_model_available or not (
+        PART_A_ARTIFACT_ID.fullmatch(experiment.id) or PART_B_ID.fullmatch(experiment.id)
+    ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Для эксперимента нет подключённой модели предсказания",

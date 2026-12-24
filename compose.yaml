@@ -46,6 +46,7 @@ services:
       - |
         python -m alembic -c bd/alembic.ini upgrade head
         python -m bd.import_experiments
+        python -m bd.import_part_b
 
   api:
     <<: *app-image

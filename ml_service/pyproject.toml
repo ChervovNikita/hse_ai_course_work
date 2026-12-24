@@ -11,10 +11,10 @@ strict = true
 mypy_path = "$MYPY_CONFIG_FILE_DIR/.."
 
 # Keep strict checks on the service while allowing calls into the research code.
-untyped_calls_exclude = ["experiments.part_a.common", "ml.prepare_splits"]
+untyped_calls_exclude = ["experiments.part_a.common", "experiments.part_b.experiments", "ml.prepare_splits"]
 
 [[tool.mypy.overrides]]
-module = ["experiments.part_a.common", "ml.prepare_splits"]
+module = ["experiments.part_a.common", "experiments.part_b.experiments", "ml.prepare_splits"]
 follow_imports = "silent"
 
 [[tool.mypy.overrides]]

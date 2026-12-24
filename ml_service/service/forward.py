@@ -10,6 +10,7 @@ from utils.part_a_inference import (
     load_part_a_artifact,
     predict_part_a,
 )
+from utils.part_b_inference import PART_B_ID, load_part_b_artifact, predict_part_b
 
 ModelPredictor = Callable[[Experiment, str, Mapping[str, JsonValue]], int]
 
@@ -33,6 +34,12 @@ def validate_forward_parameters(
 
 def predict_rating(experiment: Experiment, text: str, parameters: Mapping[str, JsonValue]) -> int:
     model_dir = Path(os.getenv("ML_MODEL_DIR") or DEFAULT_MODEL_DIR)
+    if PART_B_ID.fullmatch(experiment.id):
+        part_b = load_part_b_artifact(
+            model_dir / "part_b" / f"{experiment.id}.joblib", experiment.id, experiment.origin_id,
+            experiment.platform, experiment.training_config,
+        )
+        return predict_part_b(part_b, text)
     artifact = load_part_a_artifact(model_dir, experiment.id, experiment.origin_id, experiment.platform)
     return predict_part_a(artifact, text, parameters)
 

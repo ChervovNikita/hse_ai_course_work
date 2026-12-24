@@ -93,6 +93,18 @@ class TrainingConfig(BaseModel):
     decoding: str | None = None
 
 
+class PartBTrainingConfig(BaseModel):
+    pipeline: Literal["catboost_v1"]
+    model: dict[str, JsonValue]
+    features: dict[str, JsonValue]
+    imbalance: str
+    filters: list[str]
+    decoding: str
+    decode_params: dict[str, JsonValue]
+    trained_on: Literal["fit", "train"]
+    split: dict[str, JsonValue]
+
+
 class EvaluationSplit(BaseModel):
     split: Split
 
@@ -106,6 +118,7 @@ class MetricResponse(BaseModel):
 class EvaluationResponse(EvaluationSplit):
     trained_on: Literal["fit", "train"] | None = None
     split_id: str | None = None
+    decoding: str | None = None
     metrics: list[MetricResponse]
 
 
@@ -115,7 +128,7 @@ class ExperimentResponse(BaseModel):
     platform: Platform
     title: str
     description: str | None
-    training_config: TrainingConfig
+    training_config: Annotated[PartBTrainingConfig | TrainingConfig, Field(union_mode="left_to_right")]
     dataset_version: str | None
     status: ExperimentStatus
     optional_parameters: dict[str, str] | None

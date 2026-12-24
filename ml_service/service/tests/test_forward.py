@@ -66,6 +66,13 @@ def test_forward_is_public_and_returns_prediction(client: TestClient, forward_st
     assert forward_stub.received == [("A2", "Хороший товар", {})]
 
 
+def test_forward_accepts_published_part_b_model(client: TestClient, forward_stub: ForwardStub) -> None:
+    forward_stub.experiment.id = "B1"
+    response = client.post("/forward", json={"experiment_id": "B1", "text": "Хороший товар"})
+    assert response.status_code == 200
+    assert forward_stub.received == [("B1", "Хороший товар", {})]
+
+
 def test_forward_passes_provided_parameters_to_model(client: TestClient, forward_stub: ForwardStub) -> None:
     forward_stub.experiment.optional_parameters = {"has_title": "Есть ли заголовок"}
     response = client.post(

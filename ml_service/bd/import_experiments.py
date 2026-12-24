@@ -73,12 +73,7 @@ def load_experiments(path: Path) -> list[dict[str, object]]:
     return experiments
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Import the first 140 Part A CSV records.")
-    parser.add_argument("--csv", type=Path, default=SOURCE_CSV)
-    args = parser.parse_args()
-    experiments = load_experiments(args.csv)
-
+def upsert_experiments(experiments: list[dict[str, object]]) -> None:
     table = cast(Table, Experiment.__table__)
     statement = insert(table).values(experiments)
     statement = statement.on_conflict_do_update(
@@ -91,8 +86,19 @@ def main() -> None:
         },
     )
     engine = create_engine(database_url())
-    with engine.begin() as connection:
-        connection.execute(statement)
+    try:
+        with engine.begin() as connection:
+            connection.execute(statement)
+    finally:
+        engine.dispose()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Import the first 140 Part A CSV records.")
+    parser.add_argument("--csv", type=Path, default=SOURCE_CSV)
+    args = parser.parse_args()
+    experiments = load_experiments(args.csv)
+    upsert_experiments(experiments)
     print(f"Imported {len(experiments)} experiments (A1–A{len(experiments)}).")
 
 

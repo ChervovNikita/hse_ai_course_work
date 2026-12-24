@@ -18,6 +18,7 @@ COPY ml_service/bd/ ml_service/bd/
 COPY ml_service/service/ ml_service/service/
 COPY ml_service/utils/ ml_service/utils/
 COPY experiments/part_a/common.py experiments/part_a/results.csv experiments/part_a/
+COPY experiments/part_b/experiments.py experiments/part_b/results.csv experiments/part_b/pipeline.py experiments/part_b/
 COPY ml/prepare_splits.py ml/prepare_splits.py
 
 WORKDIR /app/ml_service

@@ -18,3 +18,4 @@ fi
 docker compose -f bd/compose.yaml up -d --wait --wait-timeout 60
 "$python" -m alembic -c bd/alembic.ini upgrade head
 "$python" -m bd.import_experiments
+PYTHONPATH="..${PYTHONPATH:+:$PYTHONPATH}" "$python" -m bd.import_part_b

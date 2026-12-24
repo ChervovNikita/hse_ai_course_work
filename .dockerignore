@@ -14,6 +14,10 @@
 !experiments/part_a/
 !experiments/part_a/common.py
 !experiments/part_a/results.csv
+!experiments/part_b/
+!experiments/part_b/experiments.py
+!experiments/part_b/results.csv
+!experiments/part_b/pipeline.py
 !ml/
 !ml/prepare_splits.py
 **/__pycache__/

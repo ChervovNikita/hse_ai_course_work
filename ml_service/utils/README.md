@@ -7,6 +7,8 @@
 | `python3 ml_service/utils/prepare_secrets.py` | Создаёт файлы пароля PostgreSQL и ключа JWT вне репозитория. `--with-write` добавляет код приглашения, `--postgres-only` готовит только пароль БД, `--help` показывает все параметры. |
 | `bash ml_service/utils/init_database.sh` | Запускает только PostgreSQL, применяет миграции и импортирует каталог для локального режима разработки. |
 | `bash ml_service/utils/test_database.sh` | Запускает интеграционные тесты на отдельной временной PostgreSQL. |
+| `python -m ml_service.utils.export_part_a` | [Получить веса моделей Part A](#экспорт-моделей-part-a) (`A1`–`A140`). |
+| `python -m ml_service.utils.export_part_b` | [Получить веса моделей Part B](#импорт-и-экспорт-part-b) (`B1`–`B46`). |
 
 Требования к окружению и порядок действий — в [DEPLOYMENT.md](../DEPLOYMENT.md)
 и [TESTING.md](../TESTING.md).
@@ -55,3 +57,78 @@ ml_service/.venv/bin/python -m ml_service.utils.export_part_a --id A2 --output-d
 
 Это офлайн-подготовка: `/forward` использует готовый артефакт и не запускает экспорт
 или обучение.
+
+## Импорт и экспорт Part B
+
+При обычной инициализации Compose или через `init_database.sh` после Part A
+импортируются 46 записей Part B (`B1`–`B46`). Повторный импорт обновляет
+конфигурации и оценки, не сбрасывая доступность зарегистрированных моделей.
+Чтобы импортировать **только Part B** в уже поднятую БД с применёнными миграциями:
+
+```bash
+# Весь стек в Docker:
+docker compose exec -T api python -m bd.import_part_b
+
+# PostgreSQL доступна с хоста (используйте настройки действующей БД):
+PYTHONPATH=.:ml_service ml_service/.venv/bin/python -m bd.import_part_b
+```
+
+### Получить веса Part B
+
+Подготовьте окружение Python 3.14 на хосте или сервере. Если оно уже есть,
+используйте его вместо `.venv`:
+
+```bash
+python3.14 -m venv .venv
+.venv/bin/python -m pip install -r experiments/part_b/catboost/v1/requirements.txt
+
+# Посмотреть доступные ID, ничего не обучая.
+.venv/bin/python -m ml_service.utils.export_part_b --all --list
+
+# Обучить только B1 (WB). Без указания ID тоже выбирается B1.
+.venv/bin/python -m ml_service.utils.export_part_b --id B1
+
+# Обучить две модели: WB и Amazon. Можно указать --id B1 --id B2.
+.venv/bin/python -m ml_service.utils.export_part_b --id sqrt_fit_wb --id sqrt_fit_am
+
+# Обучить все модели (длительный процесс).
+.venv/bin/python -m ml_service.utils.export_part_b --all
+```
+
+`B1` и `B2` — отдельные CatBoost `SqrtBalanced` для WB и Amazon. `--all`
+может занять значительное время. Исходные данные берутся из корневого `data/`
+(можно переопределить `ML_DATA_DIR` или `--data-dir`). По умолчанию файлы
+сохраняются в `ml_service/models/part_b/`; для другого корня задайте
+`ML_MODEL_DIR`, для произвольной выходной папки — `--output-dir`. Уже сохранённый
+артефакт проверяется и пропускается, если не указан `--overwrite`.
+
+Файл `B1.joblib` содержит модель, обученные преобразователи, декодер со
+сдвигами, конфиг, версии библиотек и оценки нового прогона. Для стекинга в
+артефакте также есть обученный первый уровень. Экспортёр не переписывает
+опубликованные метрики и не требует подключения к БД. Переносите только
+доверенные артефакты и используйте те же версии ML-библиотек.
+
+### Подключить веса Part B к сервису
+
+Если экспорт выполнялся в другом окружении или на другой машине, перенесите
+`B1.joblib` в `part_b/` внутри каталога `ML_MODEL_DIR` сервера (по умолчанию
+`ml_service/models/part_b/`). Затем зарегистрируйте файл и проверьте прогноз:
+
+```bash
+docker compose exec -T api python -m bd.model_availability B1 /app/ml_service/models/part_b/B1.joblib
+curl -fsS http://127.0.0.1:8000/forward \
+  -H 'Content-Type: application/json' \
+  -d '{"experiment_id":"B1","text":"Товар понравился, но упаковка помята"}'
+```
+
+Если API работает на хосте, а не в Docker:
+
+```bash
+PYTHONPATH=.:ml_service ml_service/.venv/bin/python -m bd.model_availability \
+  B1 "${ML_MODEL_DIR:-ml_service/models}/part_b/B1.joblib"
+```
+
+Регистрация проверяет совпадение артефакта с каталогом и делает пробный
+прогноз. Для Part B требуется только текст отзыва в формате `full_text`.
+Обучение Part B выполняется этой офлайн-командой; очередь `POST /experiments`
+по-прежнему запускает только Part A.

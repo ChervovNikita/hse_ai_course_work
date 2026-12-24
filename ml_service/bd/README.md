@@ -46,6 +46,14 @@
 `status`, `optional_parameters`, `is_model_available` и `author`. Он не обучает
 модели. Каталог читает сохранённые данные из PostgreSQL, а не CSV на каждом запросе.
 
+[`import_part_b.py`](import_part_b.py) импортирует 46 рецептов Part B из
+[`experiments.py`](../../experiments/part_b/experiments.py) и оценки из
+[`results.csv`](../../experiments/part_b/results.csv). `B<N>` задаётся постоянным
+[реестром ID](../utils/part_b_catalog.py), а не порядком строк CSV. Записи без
+опубликованных метрик получают пустой список оценок. Если одни веса оценивали
+с разными декодерами, оценки имеют один `split`, но разные значения `decoding`.
+Исторический CSV с исключёнными переобучениями не импортируется.
+
 ## Новые эксперименты
 
 Защищённый `POST /experiments` создаёт запись `SERVICE<N>` с копией конфигурации
