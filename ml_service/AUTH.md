@@ -1,44 +1,17 @@
 # Регистрация, вход и JWT
 
-Подготовьте PostgreSQL по [инструкции БД](bd/README.md): API использует таблицу
-`auth_users` из миграции `0006`. В ней хранятся логин, Argon2id-хеш со случайной
-солью и право `assess` (`read` или `write`). Открытых паролей в БД нет. Отдельный
-файл для соли не нужен.
+Сначала [запустите API и PostgreSQL](DEPLOYMENT.md). API хранит в `auth_users`
+логин, хеш Argon2id со случайной солью и право `assess` (`read` или `write`).
+Открытые пароли и выданные токены не сохраняются.
 
 ## Секреты
 
-Нужны два независимых секрета: ключ JWT и, если нужна регистрация с правом `write`,
-код приглашения. Для локальной разработки сгенерируйте их из `ml_service/` без
-вывода значений в терминал. `open("x")` не перезаписывает существующие файлы:
-
-```bash
-.venv/bin/python - <<'PY'
-import os
-from pathlib import Path
-from secrets import token_urlsafe
-
-os.umask(0o077)
-directory = Path.home() / ".config" / "hse-ml-service"
-directory.mkdir(parents=True, exist_ok=True)
-for name in ("jwt_secret", "register_write_code"):
-    path = directory / name
-    if not path.exists():
-        with path.open("x", encoding="utf-8") as file:
-            file.write(token_urlsafe(32) + "\n")
-PY
-export ML_JWT_SECRET_FILE="$HOME/.config/hse-ml-service/jwt_secret"
-export ML_REGISTER_WRITE_CODE_FILE="$HOME/.config/hse-ml-service/register_write_code"
-.venv/bin/python -m uvicorn service.main:app --app-dir .. --reload
-```
-
-Для контейнера используйте Compose из [README.md](README.md). Базовая конфигурация
-подключает ключ JWT. Дополнение `compose.write.yaml` подключает код `write`.
-Оба файла остаются за пределами репозитория и передаются как Docker secrets.
-
-Дайте пользователю контейнера чтение этих файлов, не делая их общедоступными.
-На прокси используйте HTTPS для запросов по сети, ограничивайте размер тела и
-частоту запросов к `/auth/register` и `/auth/token`, не логируйте тело запросов
-и заголовок `Authorization`. Не вставляйте секреты в URL или историю команд.
+Ключ JWT нужен для выдачи и проверки токенов. Код приглашения нужен только для
+регистрации новых пользователей `write`. Оба секрета независимы, остаются за
+пределами Git и подготавливаются [скриптом развёртывания](DEPLOYMENT.md#1-подготовить-секреты-и-каталог-моделей).
+Базовый Compose подключает ключ JWT, а `compose.write.yaml` — ещё и код приглашения.
+Для сетевого доступа используйте HTTPS; не помещайте пароль, код или токен
+в URL, историю команд и логи.
 
 ## Зарегистрироваться и войти
 
@@ -58,8 +31,11 @@ export ML_REGISTER_WRITE_CODE_FILE="$HOME/.config/hse-ml-service/register_write_
 действительного токена будет `401`, с `assess=read` — `403`. Публичные GET и
 `/forward` токен не требуют.
 
-Права в JWT действуют до истечения токена (30 минут); refresh и досрочный отзыв
-не реализованы. Замена кода не отзывает уже выданное право `write`.
+API проверяет подпись, срок, издателя и аудиторию JWT. Ответ с токеном помечен
+`Cache-Control: no-store`; ошибочный вход возвращает одинаковый `401` для
+несуществующего логина и неверного пароля. Права в JWT действуют до истечения
+токена (30 минут); обновление токенов и досрочный отзыв не реализованы.
+Замена кода не отзывает уже выданное право `write`.
 
 ## Перенести прежние аккаунты
 

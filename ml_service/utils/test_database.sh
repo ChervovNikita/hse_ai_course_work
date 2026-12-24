@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 python=.venv/bin/python
+if [[ ! -x "$python" ]]; then
+    printf 'Create ml_service/.venv and install dependencies first (see ml_service/TESTING.md).\n' >&2
+    exit 1
+fi
+
 project="ml-service-db-check-$("$python" -c 'from uuid import uuid4; print(uuid4().hex)')"
 compose=(docker compose --project-name "$project" -f bd/compose.yaml)
 
