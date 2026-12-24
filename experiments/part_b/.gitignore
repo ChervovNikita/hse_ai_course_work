@@ -1,0 +1,10 @@
+# Local environments and training runs
+.venv/
+runs/
+catboost_info/
+*.cbsnapshot
+
+# Local optional baseline cache and scratch notebooks
+/baseline.joblib
+.tmp*.ipynb
+*.ipynb.*.tmp

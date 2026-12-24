@@ -11,10 +11,8 @@ import json
 import time
 from datetime import datetime
 
-import numpy as np
-
-from common import (CLASSES, Data, build_features, load_results, log_result, make_model, median_decode, metrics,
-                    oof_scores, scores, select_rows, tune_bias, tune_thresholds)
+from common import (Data, build_features, fit_model_with_decoder, load_results, log_result,
+                     make_model, metrics, predict_fitted, select_rows)
 from experiments import GROUPS, all_experiments
 
 
@@ -36,22 +34,8 @@ def resolve_features(dataset, spec):
 
 def predict(model, cfg, x_tr, y_tr, weight, groups, x_val):
     """Fits the model and decodes validation predictions with the configured rule."""
-    decode = cfg['decode']
-    if decode == 'bias':
-        offsets = tune_bias(oof_scores(model, x_tr, y_tr, weight, groups), y_tr)
-    if decode == 'thresholds':
-        cuts = tune_thresholds(oof_scores(model, x_tr, y_tr, weight, groups), y_tr)
-    model.fit(x_tr, y_tr, sample_weight=weight)
-    if decode == 'argmax' and cfg['model']['name'] == 'ridge_reg':
-        return np.clip(np.rint(model.predict(x_val)), 1, 5).astype(int)
-    if decode == 'argmax':
-        return model.predict(x_val)
-    s = scores(model, x_val)
-    if decode == 'median':
-        return median_decode(s)
-    if decode == 'bias':
-        return CLASSES[(s + offsets).argmax(axis=1)]
-    return CLASSES[np.digitize(s, cuts)]
+    decoder = fit_model_with_decoder(model, cfg, x_tr, y_tr, weight, groups)
+    return predict_fitted(model, decoder, x_val)
 
 
 def run_dataset(dataset, groups):

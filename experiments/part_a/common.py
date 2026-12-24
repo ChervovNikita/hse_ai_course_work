@@ -6,9 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import pymorphy3
 import scipy.sparse as sp
-from nltk.stem.snowball import SnowballStemmer
 from sklearn.base import clone
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.feature_selection import SelectKBest, chi2
@@ -34,9 +32,13 @@ CATEGORY = {'wb': 'subject_root', 'amazon': 'category'}
 class Data:
     """Train split of one platform, divided by product into fit (80%) and validation (20%) parts."""
 
-    def __init__(self, dataset):
+    def __init__(self, dataset, train=None):
         self.dataset = dataset
-        self.df = pd.read_csv(SPLITS / f'{dataset}_train.csv.gz', keep_default_na=False)
+        self.use_disk_cache = train is None
+        self.df = (
+            pd.read_csv(SPLITS / f'{dataset}_train.csv.gz', keep_default_na=False)
+            if train is None else train.reset_index(drop=True)
+        )
         self.df['rating'] = self.df.rating.astype(int)
         self.df['n_words'] = self.df.full_text.str.split().str.len()
         splitter = GroupShuffleSplit(n_splits=1, test_size=VAL_SIZE, random_state=SEED)
@@ -47,6 +49,8 @@ class Data:
 
     def text(self, variant):
         """Text column of the whole train split in one of the preprocessing variants, cached on disk."""
+        if not self.use_disk_cache:
+            return make_text(self.df, self.dataset, variant)
         path = CACHE / f'{self.dataset}_{variant}.pkl'
         if path.exists():
             return pd.read_pickle(path)
@@ -82,8 +86,12 @@ def make_text(df, dataset, variant):
     if variant == 'clean':
         return clean
     if variant == 'stem':
+        from nltk.stem.snowball import SnowballStemmer
+
         return map_words(clean, SnowballStemmer(LANG[dataset]).stem)
     if variant == 'lemma':
+        import pymorphy3
+
         morph = pymorphy3.MorphAnalyzer()
         return map_words(clean, lambda w: morph.parse(w)[0].normal_form)
     raise ValueError(variant)
@@ -105,11 +113,12 @@ def meta_columns(df, dataset, kind):
     raise ValueError(kind)
 
 
-def build_features(data, spec):
-    """Fits the feature pipeline on the fit part, returns (X_fit, X_val)."""
+def fit_feature_artifact(data, spec):
+    """Fit the original feature blocks and retain their state for prediction."""
     texts = data.text(spec['text'])
     fit_texts, val_texts = texts.iloc[data.fit_idx], texts.iloc[data.val_idx]
     blocks_fit, blocks_val = [], []
+    fitted = {'dataset': data.dataset, 'text': spec['text'], 'blocks': [], 'selector': None}
     common = dict(min_df=spec.get('min_df', 3), sublinear_tf=spec.get('sublinear', True),
                   binary=spec.get('binary', False), dtype=np.float32)
     if spec.get('word'):
@@ -117,27 +126,58 @@ def build_features(data, spec):
                               **common)
         blocks_fit.append(vec.fit_transform(fit_texts))
         blocks_val.append(vec.transform(val_texts))
+        fitted['blocks'].append(('word', vec))
     if spec.get('char'):
         vec = TfidfVectorizer(analyzer='char_wb', ngram_range=tuple(spec['char']),
                               max_features=spec.get('char_max_features', 300_000), **common)
         blocks_fit.append(vec.fit_transform(fit_texts))
         blocks_val.append(vec.transform(val_texts))
+        fitted['blocks'].append(('char', vec))
     df_fit, df_val = data.df.iloc[data.fit_idx], data.df.iloc[data.val_idx]
     for kind in spec.get('meta', []):
         if kind == 'category':
             enc = OneHotEncoder(handle_unknown='ignore', dtype=np.float32)
             blocks_fit.append(enc.fit_transform(df_fit[[CATEGORY[data.dataset]]]))
             blocks_val.append(enc.transform(df_val[[CATEGORY[data.dataset]]]))
+            fitted['blocks'].append(('category', enc))
             continue
         m_fit, m_val = meta_columns(df_fit, data.dataset, kind), meta_columns(df_val, data.dataset, kind)
         scale = np.maximum(m_fit.max(axis=0), 1e-9)
         blocks_fit.append(sp.csr_matrix(m_fit / scale, dtype=np.float32))
         blocks_val.append(sp.csr_matrix(np.clip(m_val / scale, 0, None), dtype=np.float32))
+        fitted['blocks'].append((kind, scale))
     x_fit, x_val = sp.hstack(blocks_fit).tocsr(), sp.hstack(blocks_val).tocsr()
     if spec.get('select_k'):
         selector = SelectKBest(chi2, k=min(spec['select_k'], x_fit.shape[1])).fit(x_fit, data.y_fit)
         x_fit, x_val = selector.transform(x_fit), selector.transform(x_val)
+        fitted['selector'] = selector
+    return x_fit, x_val, fitted
+
+
+def build_features(data, spec):
+    """Return training and validation matrices for the existing research runner."""
+    x_fit, x_val, _ = fit_feature_artifact(data, spec)
     return x_fit, x_val
+
+
+def transform_feature_artifact(frame, fitted):
+    """Apply the saved blocks in training order without fitting anything."""
+    dataset = fitted['dataset']
+    if any(kind == 'length' for kind, _ in fitted['blocks']) and 'n_words' not in frame:
+        frame = frame.assign(n_words=frame.full_text.str.split().str.len())
+    texts = make_text(frame, dataset, fitted['text'])
+    blocks = []
+    for kind, state in fitted['blocks']:
+        if kind in {'word', 'char'}:
+            blocks.append(state.transform(texts))
+        elif kind == 'category':
+            blocks.append(state.transform(frame[[CATEGORY[dataset]]]))
+        else:
+            values = meta_columns(frame, dataset, kind)
+            blocks.append(sp.csr_matrix(np.clip(values / state, 0, None), dtype=np.float32))
+    matrix = sp.hstack(blocks).tocsr()
+    selector = fitted['selector']
+    return matrix if selector is None else selector.transform(matrix)
 
 
 class NBLogReg:
@@ -285,6 +325,37 @@ def oof_scores(model, x, y, weight, groups):
         out = np.zeros((x.shape[0],) + s.shape[1:]) if out is None else out
         out[te] = s
     return out
+
+
+def fit_model_with_decoder(model, cfg, x, y, weight, groups):
+    """Train one model and retain any decoder parameters fitted on the original OOF scores."""
+    decode = cfg['decode']
+    decoder = {'name': decode, 'model_name': cfg['model']['name'], 'parameters': None}
+    if decode == 'bias':
+        decoder['parameters'] = tune_bias(oof_scores(model, x, y, weight, groups), y)
+    elif decode == 'thresholds':
+        decoder['parameters'] = tune_thresholds(oof_scores(model, x, y, weight, groups), y)
+    elif decode not in {'argmax', 'median'}:
+        raise ValueError(f'Unsupported decoder: {decode}')
+    model.fit(x, y, sample_weight=weight)
+    return decoder
+
+
+def predict_fitted(model, decoder, x):
+    """Predict with an already fitted model and decoder."""
+    decode = decoder['name']
+    if decode == 'argmax' and decoder['model_name'] == 'ridge_reg':
+        return np.clip(np.rint(model.predict(x)), 1, 5).astype(int)
+    if decode == 'argmax':
+        return model.predict(x)
+    s = scores(model, x)
+    if decode == 'median':
+        return median_decode(s)
+    if decode == 'bias':
+        return CLASSES[(s + decoder['parameters']).argmax(axis=1)]
+    if decode == 'thresholds':
+        return CLASSES[np.digitize(s, decoder['parameters'])]
+    raise ValueError(f'Unsupported decoder: {decode}')
 
 
 def metrics(y, pred):

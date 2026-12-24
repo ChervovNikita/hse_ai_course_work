@@ -1,0 +1,17 @@
+dataset,group,exp_id,trained_on,split,decode,n_eval,macro_f1,mae,accuracy,f1_1,f1_2,f1_3,f1_4,f1_5,mae_1,mae_2,mae_3,mae_4,mae_5,precision_1,precision_2,precision_3,precision_4,precision_5,recall_1,recall_2,recall_3,recall_4,recall_5,notebook,cells
+wb,linear,lr_train_wb,train,test,argmax,,0.456271,0.368400,0.763965,0.545936,0.165470,0.290227,0.362009,0.917714,,,,,,,,,,,,,,,,experiments_baseline.ipynb,fit-baseline
+wb,catboost,chi_train_wb,train,test,argmax,58127,0.39277,0.36837,,0.57090,0.00583,0.23110,0.23980,0.91625,1.49847,1.87005,1.53746,0.98660,0.04245,,,,,,,,,,,catboost/v1/experiments_0.ipynb,overall-test-results;test-results-by-class
+wb,linear,lin_train_wb,train,test,bias,58127,0.48718,0.29799,,,,,,,,,,,,,,,,,,,,,,catboost/v1/experiments_0.ipynb,overall-test-results;test-results-by-class
+wb,catboost,bal_train_wb,train,test,argmax,58127,0.43644,0.45492,,0.52698,0.17907,0.27392,0.32478,0.87743,0.84171,1.03780,0.97946,0.77936,0.31867,,,,,,,,,,,catboost/v1/experiments_0.ipynb,balanced-test-tables
+wb,catboost,sqrt_train_wb,train,test,argmax,58127,0.43890,0.36074,,0.57440,0.07060,0.28691,0.34351,0.91907,1.06322,1.48021,1.21898,0.84153,0.13016,,,,,,,,,,,catboost/v1/experiments_0.ipynb,sqrt-balanced-results
+wb,catboost,svd_train_wb,train,test,shift_5,58127,0.44306,0.34635,,0.56603,0.16552,0.26413,0.29511,0.92450,1.11772,1.37212,1.24183,0.94264,0.09725,,,,,,,,,,,catboost/v1/experiments_1.ipynb,svd-test-tables
+wb,catboost,lda0_train_wb,train,test,argmax,58127,0.42950,0.47618,0.70370,,,,,,,,,,,,,,,,,,,,,catboost/v1/experiments_3.ipynb,lda-final-results
+wb,catboost,lda_train_wb,train,test,argmax,58127,0.42691,0.47756,0.70191,0.53099,0.15991,0.25713,0.31899,0.86754,0.81010,1.02422,0.95806,0.76638,0.35527,0.47869,0.13061,0.22564,0.23636,0.96814,0.59613,0.20614,0.29881,0.49048,0.78588,catboost/v1/experiments_3.ipynb,lda-final-results
+amazon,linear,lr_train_am,train,test,argmax,,0.521450,0.380977,0.712312,0.708587,0.286552,0.360183,0.378522,0.873404,,,,,,,,,,,,,,,,experiments_baseline.ipynb,fit-baseline
+amazon,catboost,chi_train_am,train,test,argmax,60736,0.46916,0.40131,,0.70811,0.10859,0.35382,0.28536,0.88994,0.77067,1.50154,1.25034,0.86733,0.06518,,,,,,,,,,,catboost/v1/experiments_0.ipynb,overall-test-results;test-results-by-class
+amazon,linear,lin_train_am,train,test,bias,60736,0.54832,0.33190,,,,,,,,,,,,,,,,,,,,,,catboost/v1/experiments_0.ipynb,overall-test-results;test-results-by-class
+amazon,catboost,bal_train_am,train,test,argmax,60736,0.51911,0.43903,,0.68929,0.31851,0.37571,0.36611,0.84595,0.49726,0.75108,0.73635,0.62683,0.33647,,,,,,,,,,,catboost/v1/experiments_0.ipynb,balanced-test-tables
+amazon,catboost,sqrt_train_am,train,test,argmax,60736,0.51853,0.37571,,0.71002,0.22991,0.38425,0.37105,0.89743,0.57681,1.13307,0.95273,0.75684,0.14465,,,,,,,,,,,catboost/v1/experiments_0.ipynb,sqrt-balanced-results
+amazon,catboost,svd_train_am,train,test,shift_5,60736,0.52183,0.37979,,0.68908,0.31478,0.37411,0.33435,0.89683,0.69770,0.95452,0.88986,0.81142,0.14084,,,,,,,,,,,catboost/v1/experiments_1.ipynb,svd-test-tables
+amazon,catboost,lda0_train_am,train,test,argmax,60736,0.50303,0.47741,0.67308,,,,,,,,,,,,,,,,,,,,,catboost/v1/experiments_3.ipynb,lda-final-results
+amazon,catboost,lda_train_am,train,test,argmax,60736,0.50291,0.48036,0.67169,0.66653,0.29728,0.35614,0.35828,0.83632,0.53327,0.78580,0.75402,0.65153,0.38485,0.65508,0.25263,0.31355,0.29186,0.92780,0.67840,0.36109,0.41212,0.46384,0.76126,catboost/v1/experiments_3.ipynb,lda-final-results
