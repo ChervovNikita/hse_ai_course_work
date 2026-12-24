@@ -1,0 +1,25 @@
+# API, PostgreSQL and migrations
+alembic>=1.14,<2
+argon2-cffi>=23.1,<27
+fastapi>=0.115,<1
+psycopg[binary]>=3.2,<4
+pydantic>=2.10,<3
+PyJWT>=2.10,<3
+SQLAlchemy>=2.0,<2.1
+uvicorn>=0.34,<1
+
+# Part A export, training and inference. Keep artifact dependencies in sync.
+numpy==2.5.5
+pandas==3.1.1
+scikit-learn==1.9.1
+scipy==1.18.1
+joblib==1.6.0
+nltk>=3.9,<4
+pymorphy3>=2.0,<3
+pymorphy3-dicts-ru
+
+# Tests and static checks
+httpx2>=2.0,<3
+mypy>=1.13,<3
+pytest>=8.3,<10
+ruff>=0.9,<1

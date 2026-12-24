@@ -11,11 +11,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app:/app/ml_service
 
 WORKDIR /app
-COPY ml_service/bd/requirements.txt ml_service/bd/requirements.txt
-COPY ml_service/service/requirements.txt ml_service/service/requirements.txt
-COPY ml_service/utils/requirements.txt ml_service/utils/requirements.txt
-RUN python -m pip install --no-cache-dir \
-    -r ml_service/service/requirements.txt -r ml_service/utils/requirements.txt
+COPY ml_service/requirements.txt ml_service/requirements.txt
+RUN python -m pip install --no-cache-dir -r ml_service/requirements.txt
 
 COPY ml_service/bd/ ml_service/bd/
 COPY ml_service/service/ ml_service/service/

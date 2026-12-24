@@ -1,16 +1,23 @@
 # Запуск тестов ML-сервиса
 
-## Тесты ручек без PostgreSQL
+## Установка и проверки без PostgreSQL
 
-Из каталога `ml_service/` установите зависимости API и тестов:
+Из каталога `ml_service/` создайте окружение Python 3.14 и установите общие
+зависимости сервиса, экспортёра и тестов:
 
 ```bash
-.venv/bin/python -m pip install -r service/requirements.txt
+python3.14 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
 ```
 
 Затем запустите:
 
 ```bash
+# Линтер, строгая проверка типов всего сервиса и все быстрые тесты
+.venv/bin/python -m ruff check .
+.venv/bin/python -m mypy .
+.venv/bin/python -m pytest
+
 # Тесты одной ручки
 .venv/bin/python -m pytest service/tests/test_info.py
 .venv/bin/python -m pytest service/tests/test_health.py
@@ -21,9 +28,6 @@
 .venv/bin/python -m pytest service/tests/test_auth_token.py
 .venv/bin/python -m pytest service/tests/test_forward_parameters.py
 .venv/bin/python -m pytest service/tests/test_forward.py
-
-# Все быстрые тесты, в том числе выбор конфигураций экспортёра
-.venv/bin/python -m pytest
 ```
 
 Это единый шаблон для тестов API через FastAPI `TestClient`. По умолчанию `pytest` не запускает Docker и не требует PostgreSQL: в тестах ручек подменяем зависимость доступа к БД. Тестовые файлы добавляем вместе с соответствующими маршрутами.
@@ -47,10 +51,9 @@ curl 'http://127.0.0.1:8000/models/compare?left_experiment_id=A1&right_experimen
 Там же проверяется защита `POST /experiments`, включая `401` и `403`, и автор новой записи.
 Запуск воркера описан в [TRAINING.md](TRAINING.md).
 
-Тесты `/forward` подменяют чтение каталога и модель. Для ручного вызова с реальной моделью сначала поднимите PostgreSQL, зарегистрируйте готовый `A2` через экспортёр (см. [utils/README.md](utils/README.md)) и установите ML-зависимости в окружение API:
+Тесты `/forward` подменяют чтение каталога и модель. Для ручного вызова с реальной моделью сначала поднимите PostgreSQL, зарегистрируйте готовый `A2` через экспортёр (см. [utils/README.md](utils/README.md)) и запустите API:
 
 ```bash
-.venv/bin/python -m pip install -r utils/requirements.txt
 .venv/bin/python -m uvicorn service.main:app --app-dir .. --reload
 ```
 
@@ -60,18 +63,18 @@ curl -H 'Content-Type: application/json' \
   http://127.0.0.1:8000/forward
 ```
 
-Если подготовленные модели лежат вне `ml_service/models/`, задайте `ML_MODEL_DIR` на корневой каталог с `part_a/`. Для проверки реального `A2.joblib` без запуска API и БД выполните **из корня репозитория** в ML-окружении:
+Если подготовленные модели лежат вне `ml_service/models/`, задайте `ML_MODEL_DIR` на корневой каталог с `part_a/`. Для проверки доверенного `A2.joblib` без запуска API и БД выполните **из корня репозитория**:
 
 ```bash
-ML_FORWARD_SMOKE=1 .venv/bin/python -m pytest -c ml_service/pyproject.toml \
+ML_FORWARD_SMOKE=1 ml_service/.venv/bin/python -m pytest -c ml_service/pyproject.toml \
   ml_service/utils/tests/test_part_a_inference.py -k real_a2
 ```
 
-Проверки сохранения ML-преобразователей и декодеров требуют ML-зависимостей; без них эти тесты пропускаются. Если зависимости установлены в корневой `.venv`, выполните из корня репозитория без обучения на исходных данных:
+Проверки сохранения ML-преобразователей и декодеров входят в быстрый набор и не
+требуют исходных датасетов. Отдельно их можно запустить из корня репозитория:
 
 ```bash
-.venv/bin/python -m pip install 'pytest>=8.3,<10'
-.venv/bin/python -m pytest -c ml_service/pyproject.toml ml_service/utils/tests
+ml_service/.venv/bin/python -m pytest -c ml_service/pyproject.toml ml_service/utils/tests
 ```
 
 Сбор реального артефакта на данных описан в [utils/README.md](utils/README.md).

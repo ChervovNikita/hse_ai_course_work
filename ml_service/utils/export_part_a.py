@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import argparse
 import csv
 import hashlib
@@ -5,11 +7,17 @@ import json
 import subprocess
 import tempfile
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
 from itertools import islice
 from pathlib import Path
+from types import ModuleType
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from experiments.part_a.common import Data
+    from scipy.sparse import csr_matrix
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE_CSV = ROOT / "experiments" / "part_a" / "results.csv"
@@ -137,7 +145,10 @@ def export(
     versions = _package_versions()
     csv_checksum = _checksum(SOURCE_CSV)
     split_code_checksum = _checksum(ROOT / "ml" / "prepare_splits.py")
-    loaders = {"wb": prepare_splits.load_wb, "amazon": prepare_splits.load_amazon}
+    loaders: dict[str, Callable[[], object]] = {
+        "wb": prepare_splits.load_wb,
+        "amazon": prepare_splits.load_amazon,
+    }
 
     for platform, feature_groups in groups.items():
         print(f"{platform}: preparing the original train/fit/validation split", flush=True)
@@ -173,9 +184,20 @@ def export(
 
 
 def _export_one(
-    config, output_dir, data, x_fit, x_val, feature_artifact, versions,
-    csv_checksum, split_code_checksum, dataset_checksum, joblib, np, common,
-):
+    config: ExperimentConfig,
+    output_dir: Path,
+    data: Data,
+    x_fit: csr_matrix,
+    x_val: csr_matrix,
+    feature_artifact: dict[str, object],
+    versions: dict[str, str],
+    csv_checksum: str,
+    split_code_checksum: str,
+    dataset_checksum: str,
+    joblib: ModuleType,
+    np: ModuleType,
+    common: ModuleType,
+) -> dict[str, float]:
     output = output_dir / f"{config.id}.joblib"
     print(f"{config.id} ({config.origin_id}): training {config.model['name']} + {config.decode}", flush=True)
     training_config = config.training_config()

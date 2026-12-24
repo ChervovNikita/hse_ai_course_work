@@ -6,8 +6,8 @@
 
 1. **Один раз подготовьте окружение и установите зависимости:**
    ```bash
-   python3 -m venv ml_service/.venv
-   ml_service/.venv/bin/python -m pip install -r ml_service/bd/requirements.txt
+   python3.14 -m venv ml_service/.venv
+   ml_service/.venv/bin/python -m pip install -r ml_service/requirements.txt
    ```
 2. **Один раз создайте файл пароля:**
    ```bash

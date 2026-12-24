@@ -1,6 +1,12 @@
+from __future__ import annotations
+
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
+
+if TYPE_CHECKING:
+    from experiments.part_a.common import Data
 
 np = pytest.importorskip("numpy")
 pd = pytest.importorskip("pandas")
@@ -8,7 +14,7 @@ joblib = pytest.importorskip("joblib")
 pytest.importorskip("sklearn")
 
 
-def make_data():
+def make_data() -> Data:
     from experiments.part_a.common import Data
 
     rows = []

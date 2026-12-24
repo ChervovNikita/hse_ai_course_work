@@ -2,7 +2,8 @@ import os
 from pathlib import Path
 
 import pytest
-from ml_service.utils.part_a_inference import (
+
+from utils.part_a_inference import (
     DEFAULT_MODEL_DIR,
     ArtifactInputError,
     ArtifactUnavailable,

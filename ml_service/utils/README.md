@@ -4,25 +4,24 @@
 
 Команда читает первые 140 строк `experiments/part_a/results.csv` с фактическими конфигурациями. `A<N>` соответствует номеру строки данных без заголовка — так же, как при импорте каталога. Экспорт восстанавливает исходное разбиение `fit`/`validation` из датасетов в памяти. Не меняет CSV с метриками или файлы разбиений на диске.
 
-Из корня репозитория в окружении с ML-зависимостями (команда установки — при необходимости):
+Подготовьте единое окружение по [инструкции](../TESTING.md) и выполните из корня
+репозитория:
 
 ```bash
-.venv/bin/python -m pip install -r ml_service/utils/requirements.txt
-
 # Без указания ID тоже экспортируется только A2.
-.venv/bin/python -m ml_service.utils.export_part_a --id A2
+ml_service/.venv/bin/python -m ml_service.utils.export_part_a --id A2
 
 # Выбор нескольких ID.
-.venv/bin/python -m ml_service.utils.export_part_a --id A63 --id A112
+ml_service/.venv/bin/python -m ml_service.utils.export_part_a --id A63 --id A112
 
 # Только посмотреть состав пакета; без обучения.
-.venv/bin/python -m ml_service.utils.export_part_a --all --list
+ml_service/.venv/bin/python -m ml_service.utils.export_part_a --all --list
 
 # Явно запустить полный экспорт (длительный процесс).
-.venv/bin/python -m ml_service.utils.export_part_a --all
+ml_service/.venv/bin/python -m ml_service.utils.export_part_a --all
 ```
 
-Для `--all` установите все зависимости, включая NLTK и `pymorphy3` для отдельных вариантов обработки текста. Команда группирует одинаковые конфигурации признаков одной площадки, чтобы не обучать их заново для каждой строки. Каждый ID получает отдельный файл, например `ml_service/models/part_a/A2.joblib`. Папка `ml_service/models/` исключена из Git. Скрипт пропускает существующие файлы; `--overwrite` разрешает заменить их, но только после проверки нового артефакта. Путь вывода можно задать через `--output-dir`.
+Единый файл включает NLTK и `pymorphy3` для отдельных вариантов обработки текста. Команда группирует одинаковые конфигурации признаков одной площадки, чтобы не обучать их заново для каждой строки. Каждый ID получает отдельный файл, например `ml_service/models/part_a/A2.joblib`. Папка `ml_service/models/` исключена из Git. Скрипт пропускает существующие файлы; `--overwrite` разрешает заменить их, но только после проверки нового артефакта. Путь вывода можно задать через `--output-dir`.
 
 После записи в `ml_service/models/part_a/` экспортёр запускает `bd.model_availability` через `ml_service/.venv` и выставляет `is_model_available=true` в PostgreSQL. Перед этим разверните БД по [инструкции](../bd/README.md): нужны применённые миграции и импортированные эксперименты. Повторный запуск для существующего файла обновляет флаг без обучения. Если обновление БД не удалось, артефакт сохраняется: повторите команду без `--overwrite`. При выводе в отдельную папку флаг не меняется.
 

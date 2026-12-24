@@ -9,6 +9,7 @@
 !ml_service/utils/
 !ml_service/utils/**
 !ml_service/Dockerfile
+!ml_service/requirements.txt
 !experiments/
 !experiments/part_a/
 !experiments/part_a/common.py

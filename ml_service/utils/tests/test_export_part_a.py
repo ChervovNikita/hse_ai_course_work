@@ -1,8 +1,10 @@
+import subprocess
 from pathlib import Path
 
 import pytest
-from ml_service.utils import export_part_a
-from ml_service.utils.export_part_a import (
+
+from utils import export_part_a
+from utils.export_part_a import (
     CATALOG_SIZE,
     export,
     load_catalog,
@@ -54,7 +56,7 @@ def test_existing_artifact_in_serving_folder_updates_availability_without_traini
         assert check is True
         calls.append(command)
 
-    monkeypatch.setattr(export_part_a.subprocess, "run", run)
+    monkeypatch.setattr(subprocess, "run", run)
     export([config], tmp_path, overwrite=False)
 
     assert calls == [
@@ -73,5 +75,5 @@ def test_existing_artifact_outside_serving_folder_does_not_update_database(
     def run(*args: object, **kwargs: object) -> None:
         pytest.fail("A private export should not update PostgreSQL")
 
-    monkeypatch.setattr(export_part_a.subprocess, "run", run)
+    monkeypatch.setattr(subprocess, "run", run)
     export([config], tmp_path, overwrite=False)

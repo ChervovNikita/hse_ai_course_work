@@ -6,6 +6,7 @@ import logging
 import math
 import os
 import subprocess
+import sys
 import tempfile
 import time
 from collections.abc import Mapping
@@ -19,7 +20,6 @@ from bd.models import Experiment
 from bd.settings import database_url
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_TRAIN_PYTHON = ROOT / ".venv" / "bin" / "python"
 DEFAULT_MODEL_DIR = ROOT / "ml_service" / "models"
 LOGGER = logging.getLogger(__name__)
 
@@ -75,7 +75,7 @@ def main() -> None:
     parser.add_argument("--once", action="store_true", help="Process at most one available job and exit")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
-    python = Path(os.getenv("ML_TRAIN_PYTHON") or DEFAULT_TRAIN_PYTHON).absolute()
+    python = Path(os.getenv("ML_TRAIN_PYTHON") or sys.executable).absolute()
     model_dir = Path(os.getenv("ML_MODEL_DIR") or DEFAULT_MODEL_DIR).absolute()
     if not python.is_file() or not os.access(python, os.X_OK):
         parser.error("ML_TRAIN_PYTHON must point to an executable Python interpreter")
